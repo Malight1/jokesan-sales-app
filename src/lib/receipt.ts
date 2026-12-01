@@ -10,6 +10,8 @@ export type ReceiptWidth = 58 | 80;
 
 export interface ReceiptData {
   companyName: string;
+  // The business's logo as a data URL; printed in black and white on top.
+  logoUrl?: string | null;
   companyAddress?: string | null;
   tin?: string | null;
   invoiceNo: string;
@@ -24,6 +26,8 @@ export interface ReceiptData {
   change?: number;
   balance: number;
   offline?: boolean;
+  // A split payment: one line per method instead of a single "Paid".
+  payments?: { name: string; amount: number }[] | null;
 }
 
 const WIDTH_KEY = 'pfb_receipt_width';
@@ -76,9 +80,11 @@ export function receiptHtml(d: ReceiptData, width: ReceiptWidth): string {
   .strong { font-weight: 700; font-size: ${small ? 11.5 : 13}px; }
   .item { margin-bottom: 1.2mm; }
   .item .name { word-break: break-word; }
+  .logo { display: block; margin: 0 auto 1.5mm; max-width: 60%; max-height: ${small ? 14 : 18}mm; object-fit: contain; filter: grayscale(1) contrast(1.2); }
 </style></head>
 <body>
   <div class="center">
+    ${d.logoUrl && /^data:image\//.test(d.logoUrl) ? `<img class="logo" src="${esc(d.logoUrl)}" alt="">` : ''}
     <h1>${esc(d.companyName)}</h1>
     ${d.companyAddress ? `<div class="muted">${esc(d.companyAddress)}</div>` : ''}
     ${d.tin ? `<div class="muted">TIN ${esc(d.tin)}</div>` : ''}
@@ -93,7 +99,7 @@ export function receiptHtml(d: ReceiptData, width: ReceiptWidth): string {
   ${showSubtotal ? row('Subtotal', money(d.subtotal!)) : ''}
   ${showSubtotal ? row(`VAT (${d.vatRate ?? 0}%)`, money(d.vatAmount!)) : ''}
   ${row('TOTAL', money(d.total), true)}
-  ${row('Paid', money(d.paid))}
+  ${d.payments?.length ? d.payments.map(p => row(`Paid by ${p.name}`, money(p.amount))).join('') : row('Paid', money(d.paid))}
   ${(d.change ?? 0) > 0 ? row('Change', money(d.change!)) : ''}
   ${d.balance > 0 ? row('Balance owed', money(d.balance), true) : ''}
   <div class="rule"></div>

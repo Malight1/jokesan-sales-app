@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, X, Eye, Wallet, Ban, FileText, MessageCircle, Undo2, Gift, Link2, Send, Trash2 } from 'lucide-react';
+import { Plus, X, Eye, Wallet, Ban, FileText, MessageCircle, Undo2, Gift, Link2, Send, Trash2, Share2 } from 'lucide-react';
 import {
   sales as salesApi, customers as customersApi, finishedGoods as goodsApi, lookups, branding, pricing,
   returns as returnsApi, storeCredit, payments as paymentsApi, deliveries as deliveriesApi, IntegrationStatus,
@@ -17,7 +17,8 @@ import { resolvePriceLocal, PriceContext } from '../lib/pricing';
 import { generateInvoicePdf, generateCreditNotePdf, prettyDate } from '../lib/invoice';
 import { DocTotals, DocLink } from '../components/DocParts';
 import { dueText, daysLate } from '../lib/debts';
-import { whatsappLink, howToPayLines, paymentRequestMessage } from '../lib/whatsapp';
+import { whatsappLink, paymentRequestMessage, receiptMessage } from '../lib/whatsapp';
+import { canSharePdf, sharePdf } from '../lib/sharePdf';
 import { enqueuePayment } from '../lib/offlineQueue';
 import { Loading, ErrorState } from '../components/DataStates';
 import DataTable, { Column, RowAction } from '../components/DataTable';
@@ -250,8 +251,15 @@ export default function Sales() {
   // hasn't run it yet.
   const invoiceNo = (s: SalesOrder) => s.doc_no || 'INV-' + s.id.slice(0, 8).toUpperCase();
 
-  const downloadInvoice = async (s: SalesOrder) => {
-    try {
+  // A sale paid with two or more methods at the till (0066) lists each one.
+  const splitOf = (detail: any) => {
+    const parts = (detail?.sale_payments ?? []).filter((p: any) => p.notes === 'Split payment');
+    return parts.length >= 2
+      ? parts.map((p: any) => ({ name: payTypes?.find(t => t.id === p.payment_type_id)?.name ?? 'Payment', amount: Number(p.amount_paid) }))
+      : null;
+  };
+
+  const buildInvoice = async (s: SalesOrder, out?: { blob?: boolean }) => {
       const detail = await salesApi.detail(s.id);
       const cust = customers?.find(c => c.id === s.customer_id);
       let logo: string | null = null;
@@ -260,7 +268,7 @@ export default function Sales() {
         .filter(d => d.show_on_invoice)
         .map(d => ({ label: d.label, value: detail.custom_fields?.[d.key] }))
         .filter(f => f.value !== undefined && f.value !== null && f.value !== '');
-      await generateInvoicePdf({
+      return generateInvoicePdf({
         companyName: tenant?.name ?? 'My Business',
         companyAddress: tenant?.address,
         invoiceNo: invoiceNo(s),
@@ -279,28 +287,53 @@ export default function Sales() {
         // balance owed — generateInvoicePdf itself gates the same way.
         bankDetails: s.balance > 0 ? tenant?.bank_details : null,
         customFields: invoiceFields.length > 0 ? invoiceFields : undefined,
-      });
+        payments: splitOf(detail),
+      }, out);
+  };
+
+  const downloadInvoice = async (s: SalesOrder) => {
+    try {
+      await buildInvoice(s);
       toast.success('Invoice downloaded.');
     } catch (e: any) {
       toast.error(e.message ?? 'Could not generate invoice.');
     }
   };
 
-  const sendWhatsAppReceipt = (s: SalesOrder) => {
+  // On a phone: the invoice PDF itself, logo and all, into WhatsApp.
+  const sendInvoicePdf = async (s: SalesOrder) => {
+    try {
+      const blob = await buildInvoice(s, { blob: true });
+      if (!blob) return;
+      const r = await sharePdf(blob, `${invoiceNo(s)}.pdf`, `Invoice from ${tenant?.name ?? 'us'}`);
+      if (r === 'download') toast.info('The PDF was downloaded. Attach it in WhatsApp.');
+    } catch (e: any) {
+      toast.error(e.message ?? 'Could not make the PDF.');
+    }
+  };
+
+  const sendWhatsAppReceipt = async (s: SalesOrder) => {
     const cust = customers?.find(c => c.id === s.customer_id);
-    const lines = [
-      `Hello ${customerName(s.customer_id)}! 🧾`,
-      ``,
-      `*${tenant?.name ?? 'Receipt'}* — ${invoiceNo(s)}`,
-      `Date: ${s.transaction_date}`,
-      `Total: ₦${s.total_amount.toLocaleString()}`,
-      `Paid: ₦${s.amount_paid.toLocaleString()}`,
-      s.balance > 0 ? `Balance due: *₦${s.balance.toLocaleString()}*` : `Status: PAID ✅`,
-      ``,
-      ...(s.balance > 0 ? howToPayLines(tenant?.bank_details) : []),
-      `Thank you for your patronage!`,
-    ];
-    window.open(whatsappLink(cust?.phone, lines.join('\n')), '_blank');
+    // Opened straight away so the browser doesn't block it as a pop-up
+    // while the items load; pointed at WhatsApp once the message is ready.
+    const win = window.open('', '_blank');
+    let items: { name: string; qty: number; unitPrice: number; amount: number }[] = [];
+    let payments: { name: string; amount: number }[] | null = null;
+    try {
+      const detail = await salesApi.detail(s.id);
+      payments = splitOf(detail);
+      items = (detail.sale_items ?? []).map((i: any) => ({
+        name: productName(i.finished_good_id), qty: Number(i.quantity), unitPrice: Number(i.unit_price), amount: Number(i.amount),
+      }));
+    } catch { /* send the totals without the item list */ }
+    const text = receiptMessage({
+      businessName: tenant?.name ?? 'Receipt', docNo: invoiceNo(s), date: s.transaction_date,
+      customerName: customerName(s.customer_id), items,
+      subtotal: s.subtotal, vatAmount: s.vat_amount, vatRate: s.vat_rate,
+      total: s.total_amount, paid: s.amount_paid, balance: s.balance, bank: tenant?.bank_details, payments,
+    });
+    const link = whatsappLink(cust?.phone, text);
+    if (win) win.location.href = link; else window.location.href = link;
   };
 
   // Generates a Paystack pay link (payment-link-create) and hands it
@@ -526,6 +559,7 @@ export default function Sales() {
                       return {
                         onPdf: () => downloadInvoice(row),
                         onWhatsApp: () => sendWhatsAppReceipt(row),
+                        onSendPdf: canSharePdf() ? () => sendInvoicePdf(row) : undefined,
                         onPay: row.balance > 0 ? () => { setViewId(null); openPay(row); } : undefined,
                       };
                     })()} />
@@ -881,7 +915,7 @@ function CreateDeliveryModal({ sale, productName, customerAddress, onClose, onDo
 
 // ---- Sale detail (fetches items + payments) ----
 function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedReturn, customFieldDefs: fieldDefs, actions }: {
-  actions?: { onPdf: () => void; onWhatsApp: () => void; onPay?: () => void };
+  actions?: { onPdf: () => void; onWhatsApp: () => void; onSendPdf?: () => void; onPay?: () => void };
   id: string; onClose: () => void;
   customerName: (id: string | null) => string;
   productName: (id: string) => string;
@@ -1103,6 +1137,7 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
           <div className="modal-footer sd-footer">
             <button type="button" className="btn-ghost" onClick={actions.onPdf}><FileText size={15} /> Invoice PDF</button>
             <button type="button" className="btn-secondary" onClick={actions.onWhatsApp}><MessageCircle size={15} /> WhatsApp</button>
+            {actions.onSendPdf && <button type="button" className="btn-secondary" onClick={actions.onSendPdf}><Share2 size={15} /> Send PDF</button>}
             {actions.onPay && <button type="button" className="btn-primary" onClick={actions.onPay}><Wallet size={15} /> Record payment</button>}
           </div>
         )}

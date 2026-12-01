@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, X, Eye, FileText, MessageCircle, ArrowRightCircle, Ban, CheckCircle2, Trash2 } from 'lucide-react';
+import { Plus, X, Eye, FileText, MessageCircle, ArrowRightCircle, Ban, CheckCircle2, Trash2, Share2 } from 'lucide-react';
+import { canSharePdf, sharePdf } from '../lib/sharePdf';
 import {
   quotes as quotesApi, customers as customersApi, finishedGoods as goodsApi, lookups, branding,
   Quote, QuoteStatus, Customer, FinishedGood, Lookup,
@@ -118,20 +119,25 @@ export default function Quotes() {
     else toast.error(statusMut.error ?? 'Could not update it.');
   };
 
-  const downloadPdf = async (q: Quote) => {
+  const downloadPdf = async (q: Quote, share = false) => {
     try {
       const detail = await quotesApi.detail(q.id);
       let logo: string | null = null;
       if (tenant?.logo_url) { try { logo = await branding.toDataUrl(tenant.logo_url); } catch { /* skip logo */ } }
       const cust = customers?.find(c => c.id === q.customer_id);
-      await generateQuotePdf({
+      const blob = await generateQuotePdf({
         companyName: tenant?.name ?? 'My Business', kind: q.kind, docNo: q.doc_no ?? q.id.slice(0, 8).toUpperCase(),
         date: q.issue_date, validUntil: q.valid_until, customerName: customerName(q.customer_id),
         customerPhone: cust?.phone, customerAddress: cust?.address,
         items: (detail.quote_items ?? []).map((i: any) => ({ name: productName(i.finished_good_id), qty: i.quantity, unitPrice: i.unit_price, amount: i.amount })),
         subtotal: q.subtotal, vatAmount: q.vat_amount, vatRate: q.vat_rate, total: q.total,
         notes: q.notes, terms: q.terms, bankDetails: tenant?.bank_details, tin: tenant?.tin, logoDataUrl: logo,
-      });
+      }, share ? { blob: true } : undefined);
+      if (share && blob) {
+        const r = await sharePdf(blob, `${q.doc_no ?? 'quote'}.pdf`, `Quote from ${tenant?.name ?? 'us'}`);
+        if (r === 'download') toast.info('The PDF was downloaded. Attach it in WhatsApp.');
+        if (r === 'cancelled') return;
+      }
       if (q.status === 'draft') changeStatus(q, 'sent');
     } catch (e: any) {
       toast.error(e.message ?? 'Could not make the PDF.');
@@ -333,6 +339,7 @@ export default function Quotes() {
           onClose={() => setViewId(null)}
           onWhatsApp={() => sendWhatsApp(viewQuote)}
           onPdf={() => downloadPdf(viewQuote)}
+          onSendPdf={canSharePdf() ? () => downloadPdf(viewQuote, true) : undefined}
           onConvert={() => { setViewId(null); setConvertFor(viewQuote); }}
         />
       )}
@@ -349,9 +356,9 @@ export default function Quotes() {
   );
 }
 
-function QuoteViewModal({ quote, customerName, productName, onClose, onWhatsApp, onPdf, onConvert }: {
+function QuoteViewModal({ quote, customerName, productName, onClose, onWhatsApp, onPdf, onSendPdf, onConvert }: {
   quote: Quote; customerName: string; productName: (id: string) => string; onClose: () => void;
-  onWhatsApp: () => void; onPdf: () => void; onConvert: () => void;
+  onWhatsApp: () => void; onPdf: () => void; onSendPdf?: () => void; onConvert: () => void;
 }) {
   const { data: detail, loading } = useQuery<any>(() => quotesApi.detail(quote.id), [quote.id]);
   const st = statusOf(quote);
@@ -396,6 +403,7 @@ function QuoteViewModal({ quote, customerName, productName, onClose, onWhatsApp,
       <div className="modal-footer q-view-footer">
         <button className="btn-ghost" onClick={onPdf}><FileText size={15} /> PDF</button>
         {isOpen(quote) && <button className="btn-secondary" onClick={onWhatsApp}><MessageCircle size={15} /> WhatsApp</button>}
+        {onSendPdf && <button className="btn-secondary" onClick={onSendPdf}><Share2 size={15} /> Send PDF</button>}
         {isOpen(quote) && <button className="btn-primary" onClick={onConvert}><ArrowRightCircle size={15} /> Turn into a sale</button>}
       </div>
     </Modal>

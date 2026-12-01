@@ -39,6 +39,7 @@ const HELP: Record<string, PageHelp> = {
       'Print the receipt or send it on WhatsApp.',
     ],
     notes: [
+      'Customer paying two ways, like part cash and part transfer? Tick Split payment and enter how much each method covers. The amounts must add up to the total.',
       'Hold puts a sale aside so you can serve the next person. Find it again under Held sales.',
       'Returns lets you take items back and refund or give store credit.',
       'At the end of the shift choose Close till and count the cash. Any amount short or over is recorded.',
@@ -47,7 +48,7 @@ const HELP: Record<string, PageHelp> = {
       { target: 'pos-search', title: 'Find a product', body: 'Type a name or scan a barcode here. You can also tap the product tiles below.' },
       { target: 'pos-tile', title: 'Tap to add', body: 'Tap a product to add it to the sale. Tap again for more. The small number shows how many are in the sale.' },
       { target: 'pos-cart', title: 'The current sale', body: 'Everything being bought is listed here. Change quantities or prices, or add a discount, before you charge.' },
-      { target: 'pos-pay', title: 'Take payment', body: 'Pick the payment method, then press Charge. Cash shows the change to give.' },
+      { target: 'pos-pay', title: 'Take payment', body: 'Pick the payment method, then press Charge. Cash shows the change to give. Paying two ways? Tick Split payment.' },
     ],
   },
   '/sales': {

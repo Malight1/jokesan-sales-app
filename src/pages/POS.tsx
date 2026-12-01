@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2, FileText, MessageCircle, X, CloudOff, ScanLine,
   Calculator, Delete, Undo2, Tag, ChevronUp, UserRound, AlertTriangle, PauseCircle, PlayCircle, Printer, HelpCircle,
-  Banknote, Landmark, CreditCard, Clock3, Wallet, ShieldCheck,
+  Banknote, Landmark, CreditCard, Clock3, Wallet, ShieldCheck, Share2,
 } from 'lucide-react';
 import {
   sales as salesApi, finishedGoods as goodsApi, customers as customersApi, lookups, branding, stock, pricing, productUnits,
@@ -17,7 +17,8 @@ import { hasFeature } from '../lib/features';
 import { resolvePriceLocal, PriceContext } from '../lib/pricing';
 import { generateInvoicePdf } from '../lib/invoice';
 import { printReceipt, getReceiptWidth, setReceiptWidth, ReceiptWidth } from '../lib/receipt';
-import { whatsappLink, howToPayLines } from '../lib/whatsapp';
+import { whatsappLink, receiptMessage } from '../lib/whatsapp';
+import { canSharePdf, sharePdf } from '../lib/sharePdf';
 import { looksOffline } from '../lib/offlineCache';
 import { enqueueSale } from '../lib/offlineQueue';
 import { HeldSale, listHeld, holdSale, removeHeld, restoreLines, heldAgo, heldByLabel } from '../lib/heldSales';
@@ -163,6 +164,10 @@ export default function POS() {
   const [payTypeId, setPayTypeId] = useState('');
   const [tendered, setTendered] = useState(0);
   const [payMode, setPayMode] = useState<'full' | 'part' | 'credit'>('full');
+  // Split payment: one sale paid in full with two to four methods, e.g.
+  // ₦2,000 cash and ₦2,000 transfer. The last part fills itself with what's
+  // left until the cashier types over it.
+  const [split, setSplit] = useState<{ payTypeId: string; amount: number; typed: boolean }[] | null>(null);
   const [showKeypad, setShowKeypad] = useState(false);
   const [discountLine, setDiscountLine] = useState<CartLine | null>(null);
   const [orderDiscount, setOrderDiscount] = useState(0);
@@ -176,7 +181,7 @@ export default function POS() {
   const [paperWidth, setPaperWidth] = useState<ReceiptWidth>(getReceiptWidth);
   const [done, setDone] = useState<{
     total: number; paid: number; subtotal: number; vat: number; vatRate: number; change: number;
-    offline?: boolean; docNo?: string | null;
+    offline?: boolean; docNo?: string | null; payments?: { name: string; amount: number }[];
   } | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
@@ -271,7 +276,22 @@ export default function POS() {
   const paid = payMode === 'full' ? total : payMode === 'credit' ? 0 : Math.min(tendered, total);
   // Cash given is optional: left blank it means exact money. Change only
   // exists for cash; a transfer is for the amount, full stop.
-  const change = payMode === 'full' && isCash && tendered > total ? tendered - total : 0;
+  const change = payMode === 'full' && !split && isCash && tendered > total ? tendered - total : 0;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const splitParts = split?.map((p, i, all) => {
+    const last = i === all.length - 1;
+    if (!last || p.typed) return p;
+    const others = all.slice(0, -1).reduce((t, q) => t + q.amount, 0);
+    return { ...p, amount: Math.max(r2(total - others), 0) };
+  }) ?? null;
+  const splitLeft = splitParts ? r2(r2(total) - splitParts.reduce((t, p) => t + p.amount, 0)) : 0;
+  const splitBlocker: string | null = !splitParts ? null
+    : splitParts.some(p => !p.payTypeId) ? 'Choose a method for each part'
+    : new Set(splitParts.map(p => p.payTypeId)).size < splitParts.length ? 'Use a different method for each part'
+    : splitParts.some(p => p.amount <= 0) ? 'Enter an amount for each part'
+    : splitLeft > 0 ? `${fmt(splitLeft)} still to pay`
+    : splitLeft < 0 ? `${fmt(-splitLeft)} more than the total`
+    : null;
   const totalDiscount = cart.reduce((s, l) => s + Math.max((resolvedPrice(l.good, l.qty) - l.unitPrice) * l.qty, 0), 0) + orderDiscount;
 
   // The one reason the sale can't go through yet, if there is one — shown
@@ -281,7 +301,8 @@ export default function POS() {
     : payMode !== 'credit' && !payTypeId ? 'Choose how they are paying'
     : payMode !== 'full' && !customerId ? 'Pick the customer who owes'
     : payMode === 'part' && tendered <= 0 ? 'Enter the amount paid now'
-    : payMode === 'full' && isCash && tendered > 0 && tendered < total ? `Short by ${fmt(total - tendered)}`
+    : splitBlocker ? splitBlocker
+    : payMode === 'full' && !split && isCash && tendered > 0 && tendered < total ? `Short by ${fmt(total - tendered)}`
     : null;
 
   // Flash + scroll to the line that just changed, so a tap on a tile has a
@@ -362,7 +383,7 @@ export default function POS() {
 
   const clearSale = () => {
     setConfirmedVia(null); setPaidTill(null);
-    setCart([]); setCustomerId(''); setTendered(0); setPayMode('full'); setPayTypeId(defaultPayId);
+    setCart([]); setCustomerId(''); setTendered(0); setPayMode('full'); setPayTypeId(defaultPayId); setSplit(null);
     setShowKeypad(false); setOrderDiscount(0); setShowOrderDiscount(false); setConfirmClear(false); setCartOpen(false);
   };
 
@@ -434,7 +455,39 @@ export default function POS() {
     branchId: myBranchId,
     ...(orderDiscount > 0 ? { orderDiscount } : {}),
     ...(approval ? { approval } : {}),
+    ...(splitParts ? { payments: splitParts.map(p => ({ payment_type_id: p.payTypeId, amount: r2(p.amount) })) } : {}),
   });
+
+  // Turning split on starts with Cash and Transfer (or the first two
+  // methods the shop has); turning it off goes back to one method.
+  const splitChoices = payChips;
+  const startSplit = () => {
+    const cash = splitChoices.find(p => IS_CASH.test(p.name)) ?? splitChoices[0];
+    const second = splitChoices.find(p => IS_TRANSFER.test(p.name) && p.id !== cash?.id)
+      ?? splitChoices.find(p => p.id !== cash?.id);
+    setConfirmedVia(null); setPayMode('full'); setTendered(0); setShowKeypad(false);
+    if (cash) setPayTypeId(cash.id);
+    setSplit([{ payTypeId: cash?.id ?? '', amount: 0, typed: false }, { payTypeId: second?.id ?? '', amount: 0, typed: false }]);
+  };
+  const stopSplit = () => { setSplit(null); setPayTypeId(defaultPayId); };
+  const setPart = (i: number, patch: Partial<{ payTypeId: string; amount: number }>) => {
+    if (i === 0 && patch.payTypeId) setPayTypeId(patch.payTypeId);
+    setSplit(ps => ps && ps.map((p, j) => j === i ? { ...p, ...patch, typed: p.typed || patch.amount !== undefined } : p));
+  };
+  const addPart = () => setSplit(ps => {
+    if (!ps || ps.length >= 4) return ps;
+    const used = new Set(ps.map(p => p.payTypeId));
+    // The old last part stops filling itself; the new one takes the rest.
+    const fixed = ps.map((p, i) => i === ps.length - 1 && !p.typed ? { ...p, amount: splitParts?.[i]?.amount ?? 0, typed: true } : p);
+    return [...fixed, { payTypeId: splitChoices.find(c => !used.has(c.id))?.id ?? '', amount: 0, typed: false }];
+  });
+  const removePart = (i: number) => {
+    if (!split || split.length <= 2) return;
+    const next = split.filter((_, j) => j !== i);
+    next[next.length - 1] = { ...next[next.length - 1], typed: false };
+    if (i === 0) setPayTypeId(next[0].payTypeId);
+    setSplit(next);
+  };
 
   const saveNewCustomer = async () => {
     if (!newCust) return;
@@ -541,7 +594,8 @@ export default function POS() {
   const checkout = async (approval?: { userId: string; pin: string }) => {
     if (blocker) { toast.error(blocker); return; }
     const payload = buildPayload(approval);
-    const receipt = { total, paid, subtotal, vat: vatAmt, vatRate, change };
+    const payments = splitParts?.map(p => ({ name: (payQ.data ?? []).find(t => t.id === p.payTypeId)?.name ?? 'Payment', amount: r2(p.amount) }));
+    const receipt = { total, paid, subtotal, vat: vatAmt, vatRate, change, ...(payments ? { payments } : {}) };
     setCheckingOut(true);
     if (approval) { setApproving(true); setApprovalError(null); }
     try {
@@ -678,20 +732,22 @@ export default function POS() {
     // Offline, the number is issued when the sale syncs.
     const invNo = done.docNo ?? (done.offline ? 'Pending sync' : 'Receipt');
     const sendWa = () => {
-      const lines = [
-        `Hello ${customerId ? customerName(customerId) : 'there'}! 🧾`, '',
-        `*${tenant?.name ?? 'Receipt'}*${done.docNo ? ` · ${done.docNo}` : ''}`,
-        `Total: ₦${done.total.toLocaleString()}`,
-        `Paid: ₦${done.paid.toLocaleString()}`,
-        balance > 0 ? `Balance due: *₦${balance.toLocaleString()}*` : `Status: PAID ✅`,
-        '', ...(balance > 0 ? howToPayLines(tenant?.bank_details) : []), 'Thank you!',
-      ];
-      window.open(whatsappLink(cust?.phone, lines.join('\n')), '_blank');
+      const text = receiptMessage({
+        businessName: tenant?.name ?? 'Receipt', docNo: done.docNo, date: new Date(),
+        customerName: customerId ? customerName(customerId) : null,
+        items: receiptItems, subtotal: done.subtotal, vatAmount: done.vat, vatRate: done.vatRate,
+        total: done.total, paid: done.paid, change: done.change, balance, bank: tenant?.bank_details,
+        payments: done.payments,
+      });
+      window.open(whatsappLink(cust?.phone, text), '_blank');
     };
-    const dl = async () => {
-      let logo: string | null = null;
-      if (tenant?.logo_url) { try { logo = await branding.toDataUrl(tenant.logo_url); } catch { /* skip logo */ } }
-      await generateInvoicePdf({
+    const logoData = async () => {
+      if (!tenant?.logo_url) return null;
+      try { return await branding.toDataUrl(tenant.logo_url); } catch { return null; }
+    };
+    const makePdf = async (out?: { blob?: boolean }) => {
+      const logo = await logoData();
+      return generateInvoicePdf({
         companyName: tenant?.name ?? 'My Business', invoiceNo: invNo,
         companyAddress: tenant?.address,
         date: new Date().toISOString().split('T')[0],
@@ -701,14 +757,29 @@ export default function POS() {
         subtotal: done.subtotal, vatAmount: done.vat, vatRate: done.vatRate,
         tin: tenant?.tin, logoDataUrl: logo,
         bankDetails: balance > 0 ? tenant?.bank_details : null,
-      });
+        payments: done.payments,
+      }, out);
     };
-    const print = () => printReceipt({
+    const dl = () => makePdf();
+    // On a phone: the PDF itself, logo and all, straight into WhatsApp.
+    const sendPdf = async () => {
+      try {
+        const blob = await makePdf({ blob: true });
+        if (!blob) return;
+        const r = await sharePdf(blob, `${invNo}.pdf`, `Receipt from ${tenant?.name ?? 'us'}`);
+        if (r === 'download') toast.info('The PDF was downloaded. Attach it in WhatsApp.');
+      } catch {
+        toast.error('Could not make the PDF. Try again.');
+      }
+    };
+    const print = async () => printReceipt({
+      logoUrl: await logoData(),
       companyName: tenant?.name ?? 'My Business', companyAddress: tenant?.address, tin: tenant?.tin,
       invoiceNo: invNo, date: new Date(),
       customerName: customerId ? customerName(customerId) : null,
       items: receiptItems, subtotal: done.subtotal, vatAmount: done.vat, vatRate: done.vatRate,
       total: done.total, paid: done.paid, change: done.change, balance, offline: done.offline,
+      payments: done.payments,
     }, paperWidth);
     const changeWidth = (w: ReceiptWidth) => { setReceiptWidth(w); setPaperWidth(w); };
     return (
@@ -729,7 +800,9 @@ export default function POS() {
 
           <dl className="ps-figures">
             <div><dt>Total</dt><dd>{fmt(done.total)}</dd></div>
-            <div><dt>Paid</dt><dd>{fmt(done.paid)}</dd></div>
+            {done.payments?.length
+              ? done.payments.map(p => <div key={p.name}><dt>{p.name}</dt><dd>{fmt(p.amount)}</dd></div>)
+              : <div><dt>Paid</dt><dd>{fmt(done.paid)}</dd></div>}
             {balance > 0 && <div className="is-owed"><dt>Owed by {customerName(customerId)}</dt><dd>{fmt(balance)}</dd></div>}
           </dl>
 
@@ -737,6 +810,7 @@ export default function POS() {
             <button className="btn-secondary" onClick={print}><Printer size={16} /> Print receipt</button>
             <button className="btn-secondary" onClick={dl}><FileText size={16} /> Invoice PDF</button>
             <button className="btn-secondary" onClick={sendWa}><MessageCircle size={16} /> WhatsApp receipt</button>
+            {canSharePdf() && <button className="btn-secondary" onClick={sendPdf}><Share2 size={16} /> Send PDF</button>}
           </div>
           <div className="ps-paper" role="group" aria-label="Receipt paper width">
             <span>Receipt paper</span>
@@ -1023,7 +1097,7 @@ export default function POS() {
                       </button>
                     )}
                   </div>
-                  <div className="pay-methods" role="radiogroup" aria-labelledby="pos-pay-label">
+                  {!split && <div className="pay-methods" role="radiogroup" aria-labelledby="pos-pay-label">
                     {methodTiles.map(t => {
                       const Icon = t.icon;
                       return (
@@ -1035,8 +1109,8 @@ export default function POS() {
                         </button>
                       );
                     })}
-                  </div>
-                  {transferOn && liveProviders.length > 0 && (
+                  </div>}
+                  {!split && transferOn && liveProviders.length > 0 && (
                     <div className="pay-into">
                       <span className="pay-into-label" id="pos-into-label">Transfer into</span>
                       <div className="pay-into-list" role="radiogroup" aria-labelledby="pos-into-label">
@@ -1076,15 +1150,68 @@ export default function POS() {
                     <p className="co-help">Press the button below to show the customer an account number{confirmedVia === 'monnify' ? '' : ' or QR code'}. The sale completes once {PROVIDER_LABEL[confirmedVia]} confirms the money.</p>
                   )}
                   {payMode !== 'credit' && !confirmedVia && (
-                    <label className="co-switch">
-                      <input type="checkbox" checked={payMode === 'part'}
-                             onChange={e => { setPayMode(e.target.checked ? 'part' : 'full'); setTendered(0); }} />
-                      <span>Paying part now, rest later</span>
-                    </label>
+                    <div className="co-switches">
+                      {!split && (
+                        <label className="co-switch">
+                          <input type="checkbox" checked={payMode === 'part'}
+                                 onChange={e => { setPayMode(e.target.checked ? 'part' : 'full'); setTendered(0); }} />
+                          <span>Paying part now, rest later</span>
+                        </label>
+                      )}
+                      {payMode === 'full' && splitChoices.length >= 2 && (
+                        <label className="co-switch">
+                          <input type="checkbox" checked={!!split} disabled={!!paidTill}
+                                 onChange={e => (e.target.checked ? startSplit() : stopSplit())} />
+                          <span>Split payment</span>
+                        </label>
+                      )}
+                    </div>
+                  )}
+                  {split && splitParts && (
+                    <div className="split-panel">
+                      {splitParts.map((p, i) => {
+                        const name = splitChoices.find(c => c.id === p.payTypeId)?.name ?? 'this part';
+                        return (
+                          <div className="split-row" key={i}>
+                            <select className="co-select split-method" value={p.payTypeId} disabled={!!paidTill}
+                                    aria-label={`Part ${i + 1} method`}
+                                    onChange={e => setPart(i, { payTypeId: e.target.value })}>
+                              {!p.payTypeId && <option value="">Choose</option>}
+                              {splitChoices.map(c => (
+                                <option key={c.id} value={c.id}
+                                        disabled={c.id !== p.payTypeId && splitParts.some(q => q.payTypeId === c.id)}>{c.name}</option>
+                              ))}
+                            </select>
+                            <div className="amount-field split-amount">
+                              <span className="affix" aria-hidden="true">₦</span>
+                              <NumberInput className="tender-input" value={p.amount} aria-label={`Amount by ${name}`}
+                                           onChange={v => setPart(i, { amount: v })} placeholder="0"
+                                           onKeyDown={e => { if (e.key === 'Enter' && !blocker) checkout(); }} />
+                            </div>
+                            {splitParts.length > 2 && (
+                              <button type="button" className="split-remove" onClick={() => removePart(i)}
+                                      aria-label={`Remove ${name}`} title="Remove">
+                                <X size={16} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {splitParts.length < Math.min(4, splitChoices.length) && (
+                        <button type="button" className="split-add" onClick={addPart}>
+                          <Plus size={15} /> Add another method
+                        </button>
+                      )}
+                      <div className={`tender-feedback ${splitLeft === 0 ? 'is-change' : splitLeft > 0 ? 'is-balance' : 'is-short'}`} role="status">
+                        {splitLeft === 0 ? <>Adds up to <strong>{fmt(total)}</strong></>
+                          : splitLeft > 0 ? <>Still to pay <strong>{fmt(splitLeft)}</strong></>
+                          : <>More than the total by <strong>{fmt(-splitLeft)}</strong></>}
+                      </div>
+                    </div>
                   )}
                 </div>
 
-                {payMode === 'full' && isCash && (
+                {payMode === 'full' && !split && isCash && (
                   <div className="tender-panel">
                     <div className="tp-head">
                       <label htmlFor="pos-tendered">Cash given <em>optional</em></label>

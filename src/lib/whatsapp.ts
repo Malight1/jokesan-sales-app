@@ -78,3 +78,65 @@ export function paymentRequestMessage(p: {
   lines.push('Please send your payment receipt here once you pay. Thank you!');
   return lines.join('\n');
 }
+
+// ------------------------------------------------------------
+// A receipt as a WhatsApp message: every item, VAT, what was paid and
+// any change, then how to pay if money is still owed. WhatsApp shows
+// *text* in bold. Long sales list the first 15 items and say how many
+// more there are, so the message stays readable on a phone.
+// ------------------------------------------------------------
+export interface ReceiptLine { name: string; qty: number; unitPrice: number; amount: number }
+export interface ReceiptMessage {
+  businessName: string;
+  docNo?: string | null;
+  date?: string | Date | null;
+  customerName?: string | null;
+  items: ReceiptLine[];
+  subtotal?: number;
+  vatRate?: number;
+  vatAmount?: number;
+  total: number;
+  paid: number;
+  change?: number;
+  balance: number;
+  bank?: BankDetails | null;
+  payments?: { name: string; amount: number }[] | null;
+}
+
+const naira = (n: number) => {
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  return '₦' + v.toLocaleString('en-NG', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+};
+const when = (d: string | Date) => {
+  const date = typeof d === 'string' ? new Date(d.length <= 10 ? d + 'T00:00:00' : d) : d;
+  const day = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const hasTime = !(typeof d === 'string' && d.length <= 10);
+  return hasTime ? `${day}, ${date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : day;
+};
+
+export function receiptMessage(r: ReceiptMessage): string {
+  const MAX = 15;
+  const first = (r.customerName && !/^walk-?in/i.test(r.customerName)) ? r.customerName.split(' ')[0] : null;
+  const lines: string[] = [
+    first ? `Hello ${first}, here is your receipt.` : 'Here is your receipt.',
+    '',
+    `*${r.businessName}*`,
+    [r.docNo ? `Receipt ${r.docNo}` : null, r.date ? when(r.date) : null].filter(Boolean).join(' · '),
+    '',
+    ...r.items.slice(0, MAX).map(i => `${i.qty.toLocaleString('en-NG')} × ${i.name}  ${naira(i.amount)}`),
+    ...(r.items.length > MAX ? [`…and ${r.items.length - MAX} more item${r.items.length - MAX === 1 ? '' : 's'}`] : []),
+    '',
+  ];
+  if ((r.vatAmount ?? 0) > 0) {
+    lines.push(`Subtotal: ${naira(r.subtotal ?? r.total - (r.vatAmount ?? 0))}`);
+    lines.push(`VAT (${r.vatRate ?? 7.5}%): ${naira(r.vatAmount!)}`);
+  }
+  lines.push(`*Total: ${naira(r.total)}*`);
+  if (r.payments?.length) r.payments.forEach(p => lines.push(`Paid by ${p.name}: ${naira(p.amount)}`));
+  else if (r.paid > 0) lines.push(`Paid: ${naira(r.paid)}`);
+  if ((r.change ?? 0) > 0) lines.push(`Change: ${naira(r.change!)}`);
+  lines.push(r.balance > 0 ? `*Balance due: ${naira(r.balance)}*` : 'Paid in full ✅');
+  if (r.balance > 0) lines.push('', ...howToPayLines(r.bank));
+  lines.push('', 'Thank you for your patronage!');
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}

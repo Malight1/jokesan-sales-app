@@ -436,8 +436,18 @@ export const sales = {
     orderDiscount?: number;
     // Needed only when the combined discount is over the cashier's limit.
     approval?: { userId: string; pin: string } | null;
-  }) => approvalArgs(params.approval).then(approval =>
-    rpc<string>('create_sale', {
+    // Split payment (migration 0066): two to four methods that add up to
+    // the whole total. When given, paymentTypeId/amountPaid are ignored.
+    payments?: { payment_type_id: string; amount: number }[];
+  }) => approvalArgs(params.approval).then(approval => params.payments && params.payments.length >= 2
+    ? rpc<string>('create_sale_split', {
+      p_customer: params.customerId, p_date: params.date,
+      p_payments: params.payments, p_items: params.items,
+      ...(params.branchId ? { p_branch: params.branchId } : {}),
+      ...(params.orderDiscount ? { p_order_discount: params.orderDiscount } : {}),
+      ...approval,
+    })
+    : rpc<string>('create_sale', {
       p_customer: params.customerId, p_date: params.date,
       p_payment_type: params.paymentTypeId, p_amount_paid: params.amountPaid, p_items: params.items,
       p_vat_rate: params.vatRate ?? 0,

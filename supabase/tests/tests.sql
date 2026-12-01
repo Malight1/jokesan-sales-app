@@ -4626,4 +4626,74 @@ begin
     exists (select 1 from pg_trigger where tgname = 'trg_guard_payment_link_insert'));
 end $$;
 
+-- ---------- 32. split payment at the till (0066) ----------
+do $$
+declare
+  v_t uuid := t_id('tenant'); v_lagos uuid := t_id('lagos');
+  v_soap uuid; v_cash uuid; v_transfer uuid; v_credit uuid; v_sale uuid; v_vat boolean;
+  v_stock_before numeric; v_drawer uuid; v_bank uuid;
+begin
+  perform t_su();
+  select vat_enabled into v_vat from tenants where id = v_t;
+  update tenants set vat_enabled = false where id = v_t;
+  select id into v_soap from finished_goods where name = 'Ledger Soap' and tenant_id = v_t;
+  select id into v_cash from payment_types where tenant_id = v_t and method_group = 'cash' limit 1;
+  select id into v_transfer from payment_types where tenant_id = v_t and method_group = 'transfer' limit 1;
+  select id into v_credit from payment_types where tenant_id = v_t and method_group = 'store_credit' limit 1;
+  select id into v_drawer from money_accounts where tenant_id = v_t and is_till and branch_id = v_lagos;
+  select id into v_bank from money_accounts where tenant_id = v_t and is_default;
+  v_stock_before := t_stock(v_lagos, v_soap);
+
+  perform t_as('00000000-0000-0000-0000-000000000001');
+  perform public.set_my_branch(v_lagos);
+  execute format('select public.create_sale_split(null, current_date, %L::jsonb, %L::jsonb)',
+    jsonb_build_array(jsonb_build_object('payment_type_id', v_cash, 'amount', 120),
+                      jsonb_build_object('payment_type_id', v_transfer, 'amount', 80)),
+    t_items(v_soap, 2, 100)) into v_sale;
+  perform t_su();
+
+  perform t_rec('a walk-in can pay one sale with cash and transfer together',
+    (select amount_paid = 200 and balance = 0 and payment_status = 'full' and customer_id is null from sales_orders where id = v_sale));
+  perform t_rec('each part is its own payment',
+    (select count(*) = 2 and sum(amount_paid) = 200
+            and bool_or(payment_type_id = v_cash and amount_paid = 120)
+            and bool_or(payment_type_id = v_transfer and amount_paid = 80)
+       from sale_payments where sales_order_id = v_sale));
+  perform t_rec('the cash part goes in the drawer and the transfer part in the bank',
+    exists (select 1 from money_ledger l join sale_payments sp on sp.id = l.source_id and l.source_table = 'sale_payments'
+             where sp.sales_order_id = v_sale and sp.payment_type_id = v_cash and l.account_id = v_drawer and l.amount = 120)
+    and exists (select 1 from money_ledger l join sale_payments sp on sp.id = l.source_id and l.source_table = 'sale_payments'
+             where sp.sales_order_id = v_sale and sp.payment_type_id = v_transfer and l.account_id = v_bank and l.amount = 80));
+  perform t_rec('stock goes down once, for the items sold', t_stock(v_lagos, v_soap) = v_stock_before - 2,
+    (v_stock_before - t_stock(v_lagos, v_soap))::text);
+
+  perform t_as('00000000-0000-0000-0000-000000000001');
+  perform t_err('parts that don''t add up to the total are refused',
+    format('select public.create_sale_split(null, current_date, %L::jsonb, %L::jsonb)',
+      jsonb_build_array(jsonb_build_object('payment_type_id', v_cash, 'amount', 50),
+                        jsonb_build_object('payment_type_id', v_transfer, 'amount', 50)),
+      t_items(v_soap, 2, 100)), 'add up to');
+  perform t_err('a split needs at least two parts',
+    format('select public.create_sale_split(null, current_date, %L::jsonb, %L::jsonb)',
+      jsonb_build_array(jsonb_build_object('payment_type_id', v_cash, 'amount', 200)), t_items(v_soap, 2, 100)), '2 to 4 parts');
+  perform t_err('the same method twice is refused',
+    format('select public.create_sale_split(null, current_date, %L::jsonb, %L::jsonb)',
+      jsonb_build_array(jsonb_build_object('payment_type_id', v_cash, 'amount', 100),
+                        jsonb_build_object('payment_type_id', v_cash, 'amount', 100)), t_items(v_soap, 2, 100)), 'different payment method');
+  if v_credit is not null then
+    perform t_err('store credit can''t be a part',
+      format('select public.create_sale_split(null, current_date, %L::jsonb, %L::jsonb)',
+        jsonb_build_array(jsonb_build_object('payment_type_id', v_cash, 'amount', 100),
+                          jsonb_build_object('payment_type_id', v_credit, 'amount', 100)), t_items(v_soap, 2, 100)), 'Store credit');
+  end if;
+  perform t_su();
+  perform t_rec('a refused split leaves no sale and no stock change', t_stock(v_lagos, v_soap) = v_stock_before - 2);
+
+  execute 'set role anon';
+  perform t_err('a visitor can''t make a split sale',
+    format('select public.create_sale_split(null, current_date, ''[]''::jsonb, %L::jsonb)', t_items(v_soap, 1, 100)), 'permission denied');
+  execute 'reset role';
+  update tenants set vat_enabled = v_vat where id = v_t;
+end $$;
+
 select name, pass, detail from t_results order by n;

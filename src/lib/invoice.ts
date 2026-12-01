@@ -312,11 +312,21 @@ export interface InvoiceData {
   bankDetails?: BankDetails;
   // Sale-entity custom fields flagged show_on_invoice (migration 0032).
   customFields?: { label: string; value: any }[];
+  // A split payment: one "Paid by" line per method.
+  payments?: { name: string; amount: number }[] | null;
 }
 
 // Async because jsPDF, its table plugin and the font load on first use: a
 // PDF is always user-triggered, and it keeps them out of the first download.
-export async function generateInvoicePdf(d: InvoiceData) {
+// Pass { blob: true } to get the file back (to share it) instead of downloading it.
+export interface PdfOut { blob?: boolean }
+const deliver = (c: Ctx, name: string, out?: PdfOut): Blob | undefined => {
+  if (out?.blob) return c.doc.output('blob') as Blob;
+  c.doc.save(name);
+  return undefined;
+};
+
+export async function generateInvoicePdf(d: InvoiceData, out?: PdfOut): Promise<Blob | undefined> {
   const c = await start();
   let y = header(c, {
     companyName: d.companyName, logoDataUrl: d.logoDataUrl,
@@ -347,7 +357,8 @@ export async function generateInvoicePdf(d: InvoiceData) {
     rows.push({ label: `VAT (${d.vatRate ?? 7.5}%)`, value: c.money(d.vatAmount) });
   }
   rows.push({ label: 'Total', value: c.money(d.total), strong: true });
-  if (d.paid > 0) rows.push({ label: 'Paid', value: c.money(d.paid) });
+  if (d.payments?.length) d.payments.forEach(p => rows.push({ label: `Paid by ${p.name}`, value: c.money(p.amount) }));
+  else if (d.paid > 0) rows.push({ label: 'Paid', value: c.money(d.paid) });
   rows.push(d.balance > 0
     ? { label: 'Balance due', value: c.money(d.balance), box: 'accent' }
     : { label: 'Paid in full', value: c.money(d.total), box: 'good' });
@@ -356,7 +367,7 @@ export async function generateInvoicePdf(d: InvoiceData) {
 
   footer(c, d.balance > 0 ? 'Thank you. Please pay the balance due to the account shown.' : 'Thank you for your business.');
   void yTotals; void yPay;
-  c.doc.save(`${d.invoiceNo}.pdf`);
+  return deliver(c, `${d.invoiceNo}.pdf`, out);
 }
 
 // ============================================================
@@ -456,7 +467,7 @@ export interface QuoteData {
   companyAddress?: string | null;
 }
 
-export async function generateQuotePdf(d: QuoteData) {
+export async function generateQuotePdf(d: QuoteData, out?: PdfOut): Promise<Blob | undefined> {
   const c = await start();
   const proforma = d.kind === 'proforma';
   let y = header(c, {
@@ -489,7 +500,7 @@ export async function generateQuotePdf(d: QuoteData) {
   if (d.notes) textBlock(c, 'Notes', d.notes, yy);
 
   footer(c, d.validUntil ? `This ${proforma ? 'proforma' : 'quote'} is valid until ${prettyDate(d.validUntil)}.` : 'Thank you for considering us.');
-  c.doc.save(`${d.docNo}.pdf`);
+  return deliver(c, `${d.docNo}.pdf`, out);
 }
 
 // ============================================================
