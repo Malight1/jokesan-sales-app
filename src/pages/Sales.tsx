@@ -11,6 +11,7 @@ import { qtyByProduct } from '../lib/branchStock';
 import { todayIso } from '../lib/batches';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
+import { useOpenFromUrl } from '../lib/useOpenFromUrl';
 import { useAuth } from '../lib/AuthContext';
 import { hasFeature } from '../lib/features';
 import { resolvePriceLocal, PriceContext } from '../lib/pricing';
@@ -167,6 +168,7 @@ export default function Sales() {
     setForm({ date: todayIso(), customerId: '', paymentTypeId: '', amountPaid: null, items: [blankItem()] });
     setOrderDiscount(0); setNeedsApproval(false); setApprovalError(null);
   };
+  useOpenFromUrl('new-sale', () => { resetForm(); setShowModal(true); });
 
   const stockError = form.items.some(i => {
     if (!i.finished_good_id) return false;

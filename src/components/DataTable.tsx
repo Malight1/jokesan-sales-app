@@ -4,6 +4,7 @@ import { Search, Download, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Fi
 import { Loading, ErrorState, Empty } from './DataStates';
 import { exportExcel, exportCSV, exportPDF, ExportColumn } from '../lib/exporters';
 import { useAuth } from '../lib/AuthContext';
+import { useFindFromUrl } from '../lib/useOpenFromUrl';
 import './DataTable.scss';
 
 export interface Column<T> {
@@ -61,6 +62,8 @@ export default function DataTable<T>({
 }: Props<T>) {
   const { tenant } = useAuth();
   const [search, setSearch] = useState('');
+  // Ctrl K search opens a page with ?find=<name> to show that record.
+  useFindFromUrl(setSearch, !!searchKeys?.length);
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);

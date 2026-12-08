@@ -2,9 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingCart, Package, Truck,
-  FlaskConical, DollarSign, Users, UserCheck, BarChart2, ArrowLeftRight, Bell, LogOut, Settings as SettingsIcon, Lightbulb, Monitor, Upload, ShieldCheck, Landmark, BadgeCheck, CloudOff, WifiOff, AlertTriangle, XCircle, Menu, UserCircle, MapPin, Repeat, Layers, Receipt, Send, Sparkles, LifeBuoy, Building2, MessageSquare, Wallet
+  FlaskConical, DollarSign, Users, UserCheck, BarChart2, ArrowLeftRight, Bell, LogOut, Settings as SettingsIcon, Lightbulb, Monitor, Upload, ShieldCheck, Landmark, BadgeCheck, CloudOff, WifiOff, AlertTriangle, XCircle, Menu, UserCircle, MapPin, Repeat, Layers, Receipt, Send, Sparkles, LifeBuoy, Building2, MessageSquare, Wallet,
+  Search, HandCoins, CalendarClock, Hourglass, CheckCircle2, Stamp
 } from 'lucide-react';
-import { stock, branches as branchesApi, support as supportApi, platform as platformApi, StockLevel } from '../lib/api';
+import { stock, branches as branchesApi, support as supportApi, platform as platformApi, alerts as alertsApi, StockLevel, AlertsSummary } from '../lib/api';
+import { naira } from '../lib/money';
+import CommandPalette, { PalettePage } from './CommandPalette';
 import { useQuery } from '../lib/hooks';
 import { accountState } from '../lib/accountState';
 import { useAuth } from '../lib/AuthContext';
@@ -72,6 +75,7 @@ const navItems = [
       { to: '/expenses', label: 'Expenses', icon: DollarSign },
       { to: '/reports', label: 'Reports', icon: BarChart2 },
       { to: '/insights', label: 'Smart Insights', icon: Lightbulb },
+      { to: '/passport', label: 'Financial Passport', icon: Stamp },
     ],
   },
   {
@@ -122,6 +126,7 @@ const pageTitles: Record<string, string> = {
   '/reports': 'Reports',
   '/stock-alerts': 'Stock Alerts',
   '/insights': 'Smart Insights',
+  '/passport': 'Financial Passport',
   '/profile': 'My Profile',
   '/settings': 'Settings',
   '/audit': 'Audit Log',
@@ -211,7 +216,31 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       : Promise.resolve(0)),
     [isPlatformAdmin, location.pathname]);
   const adminWaiting = adminWaitingQ.data ?? 0;
-  const bellCount = alertCount + supportUnread;
+  // Overdue debts, bills due, batches near expiry and bank lines to check
+  // (0068). Loaded once, and again each time the bell is opened.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const alertsQ = useQuery<AlertsSummary>(
+    () => (profile && role !== 'cashier' ? alertsApi.summary().catch(() => ({} as AlertsSummary)) : Promise.resolve({} as AlertsSummary)),
+    [profile, notifOpen]);
+  const extra = alertsQ.data ?? {};
+  const debtsN = extra.debts?.count ?? 0;
+  const billsN = extra.bills?.count ?? 0;
+  const expiringN = extra.expiring?.count ?? 0;
+  const bankN = extra.bank?.count ?? 0;
+  const bellCount = alertCount + supportUnread + debtsN + billsN + expiringN + (bankN > 0 ? 1 : 0);
+  const bellAllClear = bellCount === 0;
+
+  // Ctrl K / Cmd K opens the search from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen(o => !o);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Close the notification dropdown on outside click / route change.
   useEffect(() => {
@@ -222,7 +251,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
-  useEffect(() => { setNotifOpen(false); setDrawerOpen(false); setAccountOpen(false); }, [location.pathname]);
+  useEffect(() => { setNotifOpen(false); setDrawerOpen(false); setAccountOpen(false); setPaletteOpen(false); }, [location.pathname]);
 
   const retail = isRetail(tenant);
   const title = (retail && location.pathname === '/finished-goods') ? 'Products'
@@ -285,6 +314,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       visibleSections.push({ section: 'My Business', items: [{ to: '/dashboard', label: 'Back to my dashboard', icon: LayoutDashboard }] });
     }
   }
+
+  const palettePages: PalettePage[] = visibleSections.flatMap(sec => sec.items.map(it => ({ ...it, section: sec.section })));
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
   // A till-only cashier (migration 0054) gets the till and nothing else:
   // no sidebar, no menu, no settings. Just who they are, sync status and
@@ -410,6 +442,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <HelpButton />
           </div>
           <div className="topbar-right">
+            {!inAdminMode && (
+              <button type="button" className="cmdk-trigger" onClick={() => setPaletteOpen(true)}
+                      aria-label="Search pages, customers and products" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
+                <Search size={16} aria-hidden="true" />
+                <span>Search or jump to…</span>
+                <kbd aria-hidden="true">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+              </button>
+            )}
             {(!online || pendingCount > 0 || failedCount > 0) && (
               <button
                 onClick={() => setShowSync(true)}
@@ -452,8 +492,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
             <span className="date-badge topbar-date">{today}</span>
 
-            {/* Notifications */}
-            {(canAccess(role, '/stock-alerts') || supportUnread > 0) && (
+            {/* Notifications: stock, money owed, bills, expiry, bank, support */}
+            {(canAccess(role, '/stock-alerts') || supportUnread > 0 || bellCount > 0) && (
               <div className="notif-wrap" ref={notifRef}>
                 <button
                   className={`icon-btn${notifOpen ? ' active-surface' : ''}`}
@@ -465,12 +505,19 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                   {bellCount > 0 && <span className="icon-btn-badge">{bellCount > 9 ? '9+' : bellCount}</span>}
                 </button>
                 {notifOpen && (
-                  <div className="notif-dropdown" role="menu">
+                  <div className="notif-dropdown notif-wide" role="menu">
                     <div className="notif-head">
-                      <h3>{supportUnread > 0 ? 'Notifications' : 'Stock Alerts'}</h3>
-                      {canAccess(role, '/stock-alerts') && <Link to="/stock-alerts">View all</Link>}
+                      <h3>Needs your attention</h3>
+                      {bellCount > 0 && <span className="notif-count">{bellCount}</span>}
                     </div>
                     <div className="notif-list">
+                      {bellAllClear && (
+                        <div className="notif-allclear">
+                          <CheckCircle2 size={22} aria-hidden="true" />
+                          <strong>All clear</strong>
+                          <span>Nothing overdue, nothing running out, nothing to check.</span>
+                        </div>
+                      )}
                       {supportUnread > 0 && (
                         <Link to="/support" className="notif-item">
                           <span className="notif-dot info"><MessageSquare size={15} /></span>
@@ -482,22 +529,67 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                           </span>
                         </Link>
                       )}
-                      {!canAccess(role, '/stock-alerts') ? null : alertItems.length === 0 ? (
-                        <div className="notif-empty">All stock levels are healthy.</div>
-                      ) : (
-                        alertItems.slice(0, 8).map(a => (
-                          <Link key={a.id} to="/stock-alerts" className="notif-item">
-                            <span className={`notif-dot ${a.out ? 'crit' : 'warn'}`}>
-                              {a.out ? <XCircle size={15} /> : <AlertTriangle size={15} />}
+                      {debtsN > 0 && extra.debts && (
+                        <Link to="/sales" className="notif-item">
+                          <span className="notif-dot crit"><HandCoins size={15} /></span>
+                          <span className="notif-body">
+                            <span className="notif-title">{naira(extra.debts.total)} overdue from customers</span>
+                            <span className="notif-sub">
+                              {extra.debts.top.slice(0, 3).map(d => `${d.name} ${naira(d.amount)} (${d.days} day${d.days === 1 ? '' : 's'} late)`).join(' · ')}
+                              {debtsN > 3 ? ` · and ${debtsN - 3} more` : ''}
                             </span>
-                            <span className="notif-body">
-                              <span className="notif-title">{a.name}</span>
-                              <span className="notif-sub">
-                                {a.out ? 'Out of stock' : 'Low stock'} · {a.kind}{a.where ? ` · ${a.where}` : ''}
-                              </span>
+                          </span>
+                        </Link>
+                      )}
+                      {billsN > 0 && extra.bills && (
+                        <Link to="/purchases" className="notif-item">
+                          <span className="notif-dot warn"><CalendarClock size={15} /></span>
+                          <span className="notif-body">
+                            <span className="notif-title">{naira(extra.bills.total)} to pay suppliers soon</span>
+                            <span className="notif-sub">
+                              {billsN === 1 ? '1 bill is' : `${billsN} bills are`} due within 3 days or already late
+                              {extra.bills.top[0] ? ` · ${extra.bills.top[0].name} first` : ''}
                             </span>
-                          </Link>
-                        ))
+                          </span>
+                        </Link>
+                      )}
+                      {expiringN > 0 && extra.expiring && (
+                        <Link to={canAccess(role, '/batches') ? '/batches' : '/stock-alerts'} className="notif-item">
+                          <span className={`notif-dot ${extra.expiring.expired > 0 ? 'crit' : 'warn'}`}><Hourglass size={15} /></span>
+                          <span className="notif-body">
+                            <span className="notif-title">
+                              {extra.expiring.expired > 0
+                                ? `${extra.expiring.expired} batch${extra.expiring.expired === 1 ? ' has' : 'es have'} expired`
+                                : `${expiringN} batch${expiringN === 1 ? '' : 'es'} expire within 14 days`}
+                            </span>
+                            <span className="notif-sub">{extra.expiring.top.slice(0, 3).map(b => b.name).join(' · ')}</span>
+                          </span>
+                        </Link>
+                      )}
+                      {bankN > 0 && (
+                        <Link to="/money" className="notif-item">
+                          <span className="notif-dot info"><Landmark size={15} /></span>
+                          <span className="notif-body">
+                            <span className="notif-title">{bankN} bank line{bankN === 1 ? '' : 's'} to check</span>
+                            <span className="notif-sub">On {extra.bank?.statements === 1 ? '1 statement' : `${extra.bank?.statements} statements`}. Match them so your books agree with the bank.</span>
+                          </span>
+                        </Link>
+                      )}
+                      {canAccess(role, '/stock-alerts') && alertItems.slice(0, 5).map(a => (
+                        <Link key={a.id} to="/stock-alerts" className="notif-item">
+                          <span className={`notif-dot ${a.out ? 'crit' : 'warn'}`}>
+                            {a.out ? <XCircle size={15} /> : <AlertTriangle size={15} />}
+                          </span>
+                          <span className="notif-body">
+                            <span className="notif-title">{a.name}</span>
+                            <span className="notif-sub">
+                              {a.out ? 'Out of stock' : 'Low stock'} · {a.kind}{a.where ? ` · ${a.where}` : ''}
+                            </span>
+                          </span>
+                        </Link>
+                      ))}
+                      {canAccess(role, '/stock-alerts') && alertItems.length > 5 && (
+                        <Link to="/stock-alerts" className="notif-more">See all {alertItems.length} stock alerts</Link>
                       )}
                     </div>
                   </div>
@@ -564,6 +656,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <PageTour />
       </div>
 
+      <CommandPalette role={role} retail={retail} pages={palettePages} open={paletteOpen && !inAdminMode} onClose={() => setPaletteOpen(false)} />
       {showSync && <PendingSyncPanel queue={queue} online={online} onClose={() => setShowSync(false)} />}
 
       {confirmSignOut && (

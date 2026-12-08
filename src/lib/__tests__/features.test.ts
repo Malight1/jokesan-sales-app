@@ -25,9 +25,24 @@ describe('plan features', () => {
     expect(hasFeature('enterprise', 'batch_tracking')).toBe(true);
   });
 
-  it('gives a trial everything, so people can try it all', () => {
+  it('gives a trial everything except the bank check and the Passport', () => {
     expect(hasFeature('trial', 'batch_tracking')).toBe(true);
     expect(hasFeature('trial', 'auto_payments')).toBe(true);
+    expect(hasFeature('trial', 'cash_forecast')).toBe(true);
+    expect(hasFeature('trial', 'bank_check')).toBe(false);
+    expect(hasFeature('trial', 'passport')).toBe(false);
+  });
+
+  it('splits the new tools across plans (0073)', () => {
+    expect(hasFeature('free', 'days_left')).toBe(false);
+    expect(hasFeature('free', 'weekly_brief')).toBe(false);
+    expect(hasFeature('growth', 'days_left')).toBe(true);
+    expect(hasFeature('growth', 'weekly_brief')).toBe(true);
+    expect(hasFeature('growth', 'cash_forecast')).toBe(false);
+    expect(hasFeature('growth', 'bank_check')).toBe(false);
+    expect(hasFeature('growth', 'passport')).toBe(false);
+    expect(hasFeature('business', 'bank_check')).toBe(true);
+    expect(hasFeature('business', 'passport')).toBe(true);
   });
 
   it('keeps Business features off Growth', () => {

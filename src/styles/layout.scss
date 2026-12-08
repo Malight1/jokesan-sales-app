@@ -522,3 +522,32 @@
   padding: 1rem 1.25rem;
   @media (max-width: 640px) { padding: 0.75rem; }
 }
+
+// Bell panel, grouped (0068)
+.notif-dropdown.notif-wide {
+  width: 380px;
+  .notif-count {
+    min-width: 22px; height: 20px; padding: 0 6px;
+    border-radius: $radius-full;
+    background: $danger-light; color: $danger;
+    font-size: 0.7rem; font-weight: 700;
+    @include flex(center, center);
+  }
+  .notif-list { max-height: min(460px, 70vh); }
+  .notif-allclear {
+    display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
+    padding: 1.75rem 1rem;
+    text-align: center;
+    color: $success;
+    strong { color: $gray-800; font-size: $font-size-sm; }
+    span { color: $gray-500; font-size: $font-size-xs; }
+  }
+  .notif-more {
+    display: block;
+    padding: 0.7rem 1rem;
+    text-align: center;
+    font-size: $font-size-xs; font-weight: 600;
+    color: $primary; text-decoration: none;
+    &:hover { background: $gray-50; }
+  }
+}

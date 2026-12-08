@@ -65,6 +65,9 @@ const Transfers = lazy(() => import('./pages/Transfers'));
 const Batches = lazy(() => import('./pages/Batches'));
 const Audit = lazy(() => import('./pages/Audit'));
 const Assistant = lazy(() => import('./pages/Assistant'));
+const CashAhead = lazy(() => import('./pages/CashAhead'));
+const Passport = lazy(() => import('./pages/Passport'));
+const PassportVerify = lazy(() => import('./pages/PassportVerify'));
 // Development-only design preview of the three role dashboards (sample
 // data, no sign-in). The constant condition is resolved at build time, so
 // the route and its chunk are dropped from production builds.
@@ -95,6 +98,7 @@ export default function App() {
             </Route>
             <Route path="/login" element={<Login />} />
             <Route path="/accept-invite" element={<AcceptInvite />} />
+            <Route path="/passport/:token" element={<PassportVerify />} />
             <Route path="/join/:inviteId" element={<JoinTeam />} />
             <Route path="/paid" element={<PaymentDone />} />
             <Route path="/reset-password" element={<ResetPassword />} />
@@ -122,9 +126,11 @@ export default function App() {
                         <Route path="/suppliers" element={<Suppliers />} />
                         <Route path="/stock-movement" element={<StockMovement />} />
                         <Route path="/reports" element={<Reports />} />
+                        <Route path="/reports/cash-ahead" element={<CashAhead />} />
                         <Route path="/reports/:kind" element={<Reports />} />
                         <Route path="/stock-alerts" element={<StockAlerts />} />
                         <Route path="/insights" element={<Insights />} />
+                        <Route path="/passport" element={<Passport />} />
                         <Route path="/pos" element={<POS />} />
                         <Route path="/import" element={<ImportData />} />
                         <Route path="/platform" element={<PlatformOverview />} />

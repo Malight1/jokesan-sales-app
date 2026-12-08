@@ -13,6 +13,7 @@ import {
 } from '../lib/api';
 import { expiryLabel, BATCH_STATUS } from '../lib/batches';
 import { useQuery, useMutation } from '../lib/hooks';
+import MondayBrief from '../components/MondayBrief';
 import { useAuth } from '../lib/AuthContext';
 import { hasFeature } from '../lib/features';
 import { whatsappLink, paymentRequestMessage } from '../lib/whatsapp';
@@ -765,6 +766,7 @@ export default function Dashboard() {
         </div>
       )}
       {data.role === 'admin' && <SetupChecklist />}
+      {(data.role === 'admin' || data.role === 'accounts') && hasFeature(tenant, 'weekly_brief') && <MondayBrief />}
       <DashboardView d={data} onRefresh={refetch} expiry={expiryQ.data} />
       {data.role === 'admin' && <TillWatchPanel />}
     </>

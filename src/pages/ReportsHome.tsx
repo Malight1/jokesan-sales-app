@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   TrendingUp, ArrowLeftRight, Scale, Receipt, ShoppingBag, Trophy, Tag, Undo2, Users,
-  Package, Wallet, Truck, FolderDown, Lock, ChevronRight,
+  Package, Wallet, Truck, FolderDown, Lock, ChevronRight, LineChart,
 } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
 import { hasFeature, planFor } from '../lib/features';
@@ -28,6 +28,23 @@ export default function ReportsHome() {
           <p>Pick what you want to find out. Every report downloads as Excel or PDF.</p>
         </div>
       </div>
+
+      <section className="rh-group" aria-labelledby="rh-ahead">
+        <h2 id="rh-ahead">Plan ahead</h2>
+        <div className="rh-grid">
+          <Link to="/reports/cash-ahead" className={`rh-card${hasFeature(tenant, 'cash_forecast') ? '' : ' is-locked'}`}>
+            <span className="rh-icon" aria-hidden="true"><LineChart size={18} /></span>
+            <span className="rh-text">
+              <span className="rh-title">
+                Cash ahead
+                {!hasFeature(tenant, 'cash_forecast') && <span className="rh-plan"><Lock size={11} aria-hidden="true" /> {planFor('cash_forecast')}</span>}
+              </span>
+              <span className="rh-question">Will I have enough money in the next 13 weeks? Can I afford a loan, a hire or a big buy?</span>
+            </span>
+            <ChevronRight size={16} className="rh-go" aria-hidden="true" />
+          </Link>
+        </div>
+      </section>
 
       {GROUPS.map(g => {
         const items = shown.filter(r => r.group === g.id);

@@ -11,7 +11,7 @@ export default function Privacy() {
       <section className="mkt-section mkt-section--intro">
         <span className="mkt-eyebrow">Legal</span>
         <h1>Privacy Policy</h1>
-        <p>Last updated 19 September 2026.</p>
+        <p>Last updated 8 December 2026.</p>
       </section>
 
       <section className="mkt-section mkt-legal__body">
@@ -32,25 +32,35 @@ export default function Privacy() {
         <ul>
           <li><strong>Supabase</strong> hosts our database, authentication and file storage.</li>
           <li><strong>Paystack</strong> processes payments, both your subscription and, if you connect your own account, your customers' payments to you. ProfixBook never sees your card details.</li>
-          <li><strong>Groq</strong> powers the Ask ProfixBook assistant, and only ever sees the specific question you ask and the data needed to answer it, never your whole database.</li>
+          <li><strong>Groq</strong> powers the Ask ProfixBook assistant and the plain-words explanations in the bank check. It only sees the specific question or problem and the figures needed to explain it, never your whole database. For the bank check we send dates, amounts and bank descriptions with people's names, account numbers, phone numbers and emails removed first. Groq's servers are outside Nigeria.</li>
+          <li><strong>Lenders you choose</strong>. If you sign a Financial Passport, the lender you send it to sees the figures on it (see below). Nobody else does.</li>
         </ul>
 
-        <h2>4. Security</h2>
+        <h2>4. Financial Passport</h2>
+        <p>The Financial Passport is a signed summary of your business you can give a lender. It is only made when the business owner ticks a box agreeing to share it, and that agreement is recorded with the date.</p>
+        <ul>
+          <li>It contains your business name, RC number and address, monthly sales, margin, money owed to you, bank match results, an evidence score and a suggested loan size. It does not contain your customers' or staff names, or your bank account numbers.</li>
+          <li>Anyone with the PDF or check link can confirm it is genuine, so only send it to the lender you chose. Lenders are told to use it only to assess your loan.</li>
+          <li>Each Passport stops working after 14, 30 or 60 days, whichever you pick. You can stop it sooner at any time. We record how many times it was checked so you can see if the lender opened it.</li>
+          <li>We delete a Passport and its figures 90 days after it ends or is stopped.</li>
+        </ul>
+
+        <h2>5. Security</h2>
         <p>Your data is scoped to your own business by the database itself, not just by the app's screens. Even a direct request for another business's data is refused at the database level. Sensitive secrets, like a payment provider key you connect, are stored in a vault your own account can't read back, not as plain text.</p>
 
-        <h2>5. What happens if you stop paying</h2>
+        <h2>6. What happens if you stop paying</h2>
         <p>Your account moves to the Free plan. Nothing is deleted. You can export your data at any time, and choose a paid plan whenever you need more.</p>
 
-        <h2>6. Your rights</h2>
+        <h2>7. Your rights</h2>
         <p>Under Nigeria's Data Protection Act, you can ask what personal data we hold about you, ask us to correct it, or ask us to delete your account and its data entirely. Contact us to make any of these requests.</p>
 
-        <h2>7. Cookies and local storage</h2>
+        <h2>8. Cookies and local storage</h2>
         <p>ProfixBook keeps you signed in using your browser's local storage, not tracking cookies. If you use the offline point-of-sale mode, sales you ring up while offline are also held in local storage until they sync.</p>
 
-        <h2>8. Changes to this policy</h2>
+        <h2>9. Changes to this policy</h2>
         <p>We may update this policy as ProfixBook changes. We'll post the new version here with an updated date.</p>
 
-        <h2>9. Contact</h2>
+        <h2>10. Contact</h2>
         <p>Questions about your data? Reach us on WhatsApp from the <Link to="/">footer</Link>.</p>
       </section>
     </div>

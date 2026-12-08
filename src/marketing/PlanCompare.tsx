@@ -54,6 +54,8 @@ const GROUPS: Group[] = [
       feature('Purchase orders: order now, receive later', 'purchase_orders'),
       feature('Units of measure: cartons, drums, pieces', 'units'),
       feature('Smart reorder suggestions', 'smart_reorder'),
+      feature('Days of stock left on every product', 'days_left'),
+      everyPlan('Alerts bell and quick search (Ctrl K)'),
     ],
   },
   {
@@ -67,6 +69,10 @@ const GROUPS: Group[] = [
       feature('Cash flow and balance sheet', 'accounting'),
       feature('Check bank and Moniepoint statements', 'accounting'),
       feature('Accountant pack (Excel and PDF)', 'accounting'),
+      feature('Monday brief: three things to do this week', 'weekly_brief'),
+      feature('Cash ahead: 13 weeks of cash, with "can I afford it?"', 'cash_forecast'),
+      feature('Bank check: problems on your statement, explained', 'bank_check'),
+      feature('Financial Passport for lenders', 'passport'),
     ],
   },
   {

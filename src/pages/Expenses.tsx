@@ -5,6 +5,7 @@ import { addDays } from '../lib/debts';
 import './Expenses.scss';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
+import { useOpenFromUrl } from '../lib/useOpenFromUrl';
 import { useAuth } from '../lib/AuthContext';
 import { hasFeature } from '../lib/features';
 import { ErrorState } from '../components/DataStates';
@@ -83,6 +84,7 @@ export default function Expenses() {
   const payName = (id: string | null) => payTypes?.find(t => t.id === id)?.name ?? '—';
 
   const openCreate = () => { setEditRow(null); setForm(blankForm()); setRepeat(''); setShowModal(true); };
+  useOpenFromUrl('new-expense', openCreate);
   const openEdit = (x: Expense) => {
     setEditRow(x);
     setForm({

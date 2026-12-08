@@ -51,3 +51,37 @@
     }
   }
 }
+
+// Reorder list as WhatsApp messages (0068)
+.reorder-send {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid $gray-100;
+  h4 { font-size: $font-size-sm; font-weight: 700; color: $gray-900; margin: 0; }
+  > p { font-size: $font-size-xs; color: $gray-500; margin: 0.2rem 0 0.75rem; }
+}
+.reorder-send-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid $gray-200;
+  border-radius: $radius;
+  & + & { margin-top: 0.5rem; }
+}
+.reorder-send-who {
+  min-width: 0; flex: 1;
+  display: flex; flex-direction: column; gap: 0.15rem;
+  strong { font-size: $font-size-sm; color: $gray-800; }
+  span { font-size: $font-size-xs; color: $gray-500; overflow-wrap: anywhere; }
+}
+.reorder-send-actions { display: flex; gap: 0.4rem; flex-shrink: 0; }
+.reorder-wa { text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem; }
+
+.reorder-review {
+  .reorder-review-to { margin: 0 0 0.9rem; padding: 0.6rem 0.75rem; border-radius: $radius; background: $success-light; border: 1px solid #dcfce7; font-size: $font-size-sm; color: $gray-700; line-height: 1.5; }
+  label { display: block; font-size: $font-size-sm; font-weight: 700; color: $gray-800; margin-bottom: 0.35rem; span { font-weight: 500; color: $gray-500; } }
+  textarea { width: 100%; font-size: 0.9rem; line-height: 1.55; resize: vertical; min-height: 200px; }
+}

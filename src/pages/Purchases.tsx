@@ -7,6 +7,7 @@ import {
 } from '../lib/api';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
+import { useOpenFromUrl } from '../lib/useOpenFromUrl';
 import { useAuth } from '../lib/AuthContext';
 import { supplierTitle, supplierOption } from '../lib/supplierName';
 import { isRetail, label } from '../retail';
@@ -123,6 +124,7 @@ export default function Purchases() {
   const [payFor, setPayFor] = useState<PurchaseOrder | null>(null);
   const [returnFor, setReturnFor] = useState<PurchaseOrder | null>(null);
   const [showOrderModal, setShowOrderModal] = useState(false);
+  useOpenFromUrl('order-stock', () => setShowOrderModal(true));
   const [receiveFor, setReceiveFor] = useState<PurchaseOrder | null>(null);
   const [cancelFor, setCancelFor] = useState<PurchaseOrder | null>(null);
 

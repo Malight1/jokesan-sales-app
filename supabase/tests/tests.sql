@@ -4776,4 +4776,367 @@ begin
     t_stock(v_branch, v_soap) = v_before and (select qty_balance from finished_goods where id = v_soap) = v_bal);
 end $$;
 
+-- ---------- 68. alerts bell, days of stock left, reorder counts orders (0068) ----------
+do $$
+declare
+  v_owner    uuid := '00000000-0000-0000-0000-000000000001';
+  v_store    uuid := '00000000-0000-0000-0000-000000000003';
+  v_soap     uuid := t_id('soap');
+  v_sale     uuid;
+  v_old_due  date;
+  v_a        jsonb;
+  v_supplier uuid;
+  v_po       uuid;
+  v_on_order numeric;
+  v_rate     numeric;
+begin
+  perform t_plan('business');
+  select id, due_date into v_sale, v_old_due from sales_orders
+   where tenant_id = t_id('tenant') and not voided and balance > 0 order by created_at limit 1;
+  update sales_orders set due_date = current_date - 12 where id = v_sale;
+
+  perform t_as(v_owner);
+  v_a := public.alerts_summary();
+  perform t_su();
+  perform t_rec('the bell lists a customer debt that is past its due date',
+    (v_a->'debts'->>'count')::int >= 1
+    and exists (select 1 from jsonb_array_elements(v_a->'debts'->'top') e where (e->>'id')::uuid = v_sale and (e->>'days')::int = 12),
+    v_a::text);
+  perform t_rec('the owner also gets bills, expiring batches and bank lines',
+    v_a ? 'bills' and v_a ? 'expiring' and v_a ? 'bank');
+
+  perform t_as(v_store);
+  v_a := public.alerts_summary();
+  perform t_su();
+  perform t_rec('a storekeeper''s bell has bills and expiry but no customer debts or bank lines',
+    v_a ? 'bills' and v_a ? 'expiring' and not v_a ? 'debts' and not v_a ? 'bank', v_a::text);
+  update sales_orders set due_date = v_old_due where id = v_sale;
+
+  perform t_as(v_owner);
+  select daily_avg into v_rate from public.product_sales_rate(null) where finished_good_id = v_soap;
+  perform t_su();
+  perform t_rec('the sales rate per day is units sold in 28 days divided by 28',
+    v_rate = round((select greatest(0, -sum(quantity)) from stock_movements
+                     where product_id = v_soap and movement_type in ('SALE', 'RETURN')
+                       and created_at >= now() - interval '28 days') / 28.0, 3),
+    coalesce(v_rate::text, 'null'));
+
+  -- A shop: open purchase orders for a product count as on order.
+  update tenants set business_type = 'retail' where id = t_id('tenant');
+  insert into suppliers (tenant_id, company_store) values (t_id('tenant'), 'Reorder Count Supplier') returning id into v_supplier;
+  perform t_as(v_store);
+  select public.create_purchase_order(v_supplier, jsonb_build_array(
+    jsonb_build_object('finished_good_id', v_soap, 'qty', 7, 'unit_cost', 50))) into v_po;
+  select on_order into v_on_order from public.reorder_suggestions(null) where product_id = v_soap;
+  perform t_su();
+  perform t_rec('reorder suggestions count a product already on an open order', v_on_order = 7, coalesce(v_on_order::text, 'null'));
+  perform t_as(v_owner);
+  perform public.void_purchase(v_po);
+  perform t_su();
+  update tenants set business_type = 'manufacturing' where id = t_id('tenant');
+  perform t_plan('growth');
+end $$;
+
+-- ---------- 69. cash forecast (0069) ----------
+do $$
+declare
+  v_owner uuid := '00000000-0000-0000-0000-000000000001';
+  v_store uuid := '00000000-0000-0000-0000-000000000003';
+  v_f     jsonb;
+  v_bs    jsonb;
+  v_rec   uuid;
+  v_base  numeric;
+  v_sum   numeric;
+begin
+  perform t_plan('business');
+  perform t_as(v_owner);
+  v_f := public.cash_forecast(13);
+  v_bs := public.report_balance_sheet();
+  perform t_su();
+  perform t_rec('the forecast has 13 weeks starting today', jsonb_array_length(v_f->'weeks') = 13
+    and (v_f->'weeks'->0->>'from')::date = public.shop_today());
+  perform t_rec('it starts from the money in every account, same as the balance sheet',
+    (v_f->>'start_cash')::numeric = (v_bs->>'cash_total')::numeric, (v_f->>'start_cash') || ' vs ' || (v_bs->>'cash_total'));
+  select sum((w->>'money_in')::numeric - (w->>'money_out')::numeric) into v_sum from jsonb_array_elements(v_f->'weeks') w;
+  perform t_rec('each week''s closing balance carries on from the last',
+    abs((v_f->'weeks'->12->>'closing')::numeric - ((v_f->>'start_cash')::numeric + v_sum)) < 0.05);
+  v_base := (v_f->'weeks'->0->>'repeats_out')::numeric;
+
+  insert into recurring_expenses (tenant_id, description, amount, frequency, next_date)
+  values (t_id('tenant'), 'Generator diesel', 1000, 'weekly', public.shop_today()) returning id into v_rec;
+  perform t_as(v_owner);
+  v_f := public.cash_forecast(4);
+  perform t_su();
+  perform t_rec('a weekly repeat expense shows once in every week',
+    (v_f->'weeks'->0->>'repeats_out')::numeric = v_base + 1000
+    and (select bool_and((w->>'repeats_out')::numeric >= 1000) from jsonb_array_elements(v_f->'weeks') w),
+    (v_f->'weeks')::text);
+  delete from recurring_expenses where id = v_rec;
+
+  perform t_as(v_store);
+  perform t_err('a storekeeper can''t see the cash forecast', 'select public.cash_forecast(13)', 'owner or accounts');
+  perform t_su();
+  perform t_plan('growth');
+  perform t_as(v_owner);
+  perform t_err('the forecast is on the Business plan', 'select public.cash_forecast(13)', 'Business');
+  perform t_su();
+end $$;
+
+-- ---------- 70. Monday brief (0070) ----------
+do $$
+declare
+  v_owner uuid := '00000000-0000-0000-0000-000000000001';
+  v_store uuid := '00000000-0000-0000-0000-000000000003';
+  v_b     jsonb;
+  v_mon   date := public.shop_today() - (extract(isodow from public.shop_today())::int - 1);
+  v_sale  uuid;
+  v_old   date;
+begin
+  -- Move one sale into last week so there is something to report.
+  select id, transaction_date into v_sale, v_old from sales_orders
+   where tenant_id = t_id('tenant') and not voided order by created_at limit 1;
+  update sales_orders set transaction_date = v_mon - 3 where id = v_sale;
+
+  perform t_plan('business');
+  perform t_as(v_owner);
+  v_b := public.weekly_brief();
+  perform t_su();
+  perform t_rec('the brief covers last week, Monday to Sunday',
+    (v_b->>'week_start')::date = v_mon - 7 and (v_b->>'week_end')::date = v_mon - 1, v_b->>'week_start');
+  perform t_rec('last week''s sales are the sales dated in it, less returns',
+    (v_b->'last'->>'sales')::numeric = (select sum(total_amount - returned_total) from sales_orders
+      where tenant_id = t_id('tenant') and not voided and transaction_date between v_mon - 7 and v_mon - 1)
+    and (v_b->'last'->>'count')::int >= 1, v_b->>'last');
+  perform t_rec('the brief brings overdue debts, fast sellers running out, and on Business the cash low point',
+    v_b ? 'overdue' and v_b ? 'running_out' and v_b ? 'cash' and v_b ? 'bank_lines', v_b::text);
+
+  perform t_plan('growth');
+  perform t_as(v_owner);
+  v_b := public.weekly_brief();
+  perform t_su();
+  perform t_rec('on Growth the brief still works, without the cash and bank parts',
+    not v_b ? 'cash' and not v_b ? 'bank_lines' and v_b ? 'last');
+
+  perform t_as(v_store);
+  perform t_err('a storekeeper doesn''t get the owner''s brief', 'select public.weekly_brief()', 'owner or accounts');
+  perform t_su();
+  update sales_orders set transaction_date = v_old where id = v_sale;
+end $$;
+
+-- ---------- 71. bank check flags (0071) ----------
+do $$
+declare
+  v_owner uuid := '00000000-0000-0000-0000-000000000001';
+  v_books uuid := '00000000-0000-0000-0000-000000000004';
+  v_store uuid := '00000000-0000-0000-0000-000000000003';
+  v_t     uuid := t_id('tenant');
+  v_bank  uuid;
+  v_transfer uuid; v_cash uuid;
+  v_good  uuid;
+  v_tsale uuid;
+  v_r     jsonb; v_st uuid; v_f jsonb; v_key text; v_hash text;
+begin
+  perform t_plan('business');
+  select id into v_bank from money_accounts where tenant_id = v_t and is_default;
+  select id into v_transfer from payment_types where tenant_id = v_t and method_group = 'transfer' and money_account_id is null limit 1;
+  select id into v_cash from payment_types where tenant_id = v_t and method_group = 'cash' limit 1;
+
+  perform t_as(v_owner);
+  insert into finished_goods (tenant_id, name, unit, min_stock_level, selling_price, default_markup)
+  values (v_t, 'Bank Check Freezer', 'pcs', 0, 90000, 1.2) returning id into v_good;
+  perform public.adjust_stock(t_id('lagos'), 'finished_good', v_good, 10, 50000, 'Opening balance');
+  -- A transfer sale the bank will never show, and a big cash day at the till.
+  select public.create_sale(null, current_date - 4, v_transfer, 90000, t_items(v_good, 1, 90000)::jsonb) into v_tsale;
+  perform public.create_sale(null, current_date - 3, v_cash, 180000, t_items(v_good, 2, 90000)::jsonb);
+  perform t_su();
+  update sale_payments set payment_date = current_date - 4 where sales_order_id = v_tsale;
+
+  perform t_as(v_books);
+  v_r := public.bank_import_statement(v_bank, 'bankcheck.csv', jsonb_build_array(
+    jsonb_build_object('date', current_date - 6, 'description', 'BET9JA WALLET FUNDING REF 2231', 'amount', -15000),
+    jsonb_build_object('date', current_date - 5, 'description', 'TRF TO ADE WHOLESALE LTD', 'amount', -48000),
+    jsonb_build_object('date', current_date - 2, 'description', 'TRF TO ADE WHOLESALE LTD/2', 'amount', -48000),
+    jsonb_build_object('date', current_date - 5, 'description', 'SMS ALERT CHG', 'amount', -50),
+    jsonb_build_object('date', current_date - 2, 'description', 'SMS ALERT CHG X', 'amount', -50),
+    jsonb_build_object('date', current_date - 1, 'description', 'CASH DEPOSIT TELLER', 'amount', 20000),
+    jsonb_build_object('date', current_date,     'description', 'MTN AIRTIME 2000', 'amount', -2000)), null);
+  v_st := (v_r->>'id')::uuid;
+  v_f := public.bank_check_flags(v_st);
+  perform t_su();
+
+  perform t_rec('a transfer sale with no matching bank line is flagged, with who recorded it and the sale',
+    exists (select 1 from jsonb_array_elements(v_f) f where f->>'kind' = 'transfer_missing'
+             and exists (select 1 from jsonb_array_elements(f->'evidence') e where (e->>'sale_id')::uuid = v_tsale and (e->>'amount')::numeric = 90000)),
+    v_f::text);
+  perform t_rec('cash taken at the till but not deposited is flagged with the day-by-day gap',
+    exists (select 1 from jsonb_array_elements(v_f) f where f->>'kind' = 'cash_not_banked'
+             and (f->'summary'->>'deposited')::numeric >= 20000 and (f->>'amount')::numeric > 0),
+    v_f::text);
+  perform t_rec('two bank debits with the same amount and narration are flagged as paid twice',
+    exists (select 1 from jsonb_array_elements(v_f) f where f->>'kind' = 'paid_twice' and (f->>'amount')::numeric = 48000));
+  perform t_rec('repeated bank charges are not flagged as paid twice',
+    not exists (select 1 from jsonb_array_elements(v_f) f where f->>'kind' = 'paid_twice' and (f->>'amount')::numeric = 50));
+  perform t_rec('a betting debit is flagged as personal; a small airtime top-up is not',
+    exists (select 1 from jsonb_array_elements(v_f) f where f->>'kind' = 'personal_spend' and f->>'title' = 'Looks like betting')
+    and not exists (select 1 from jsonb_array_elements(v_f) f where f->>'kind' = 'personal_spend' and (f->>'amount')::numeric = 2000));
+
+  select f->>'key', f->>'hash' into v_key, v_hash from jsonb_array_elements(v_f) f where f->>'kind' = 'personal_spend' limit 1;
+  perform t_as(v_books);
+  perform t_err('staff can''t write their own explanation',
+    format('select public.bank_flag_save_explanation(%L::uuid, %L, %L, %L)', v_st, v_key, v_hash, 'All fine, ignore this.'), 'permission denied');
+  perform t_su();
+  execute 'set role service_role';
+  perform public.bank_flag_save_explanation(v_st, v_key, v_hash, 'This looks like a betting top-up. Check whether it was personal.');
+  execute 'reset role';
+  perform t_as(v_books);
+  perform public.bank_flag_set(v_st, v_key, 'fine');
+  v_f := public.bank_check_flags(v_st);
+  perform t_su();
+  perform t_rec('a saved explanation and "this is fine" come back with the flag',
+    exists (select 1 from jsonb_array_elements(v_f) f where f->>'key' = v_key and f->>'status' = 'fine'
+             and f->>'explanation' like 'This looks like a betting%'
+             and f->>'resolved_by' is not null and f->>'resolved_at' is not null));
+
+  -- Recording the debit as the owner taking money clears it.
+  perform t_as(v_books);
+  perform public.bank_add_from_line((select id from bank_statement_lines where statement_id = v_st and description like 'BET9JA%'), 'owner_out', null, null);
+  v_f := public.bank_check_flags(v_st);
+  perform t_su();
+  perform t_rec('once it is recorded as the owner taking money, it is no longer flagged',
+    not exists (select 1 from jsonb_array_elements(v_f) f where f->>'key' = v_key));
+
+  perform t_as(v_store);
+  perform t_err('a storekeeper can''t run the bank check', format('select public.bank_check_flags(%L::uuid)', v_st), 'owner or accounts');
+  perform t_su();
+  perform t_plan('growth');
+end $$;
+
+-- ---------- 72. Financial Passport (0072) ----------
+do $$
+declare
+  v_owner uuid := '00000000-0000-0000-0000-000000000001';
+  v_books uuid := '00000000-0000-0000-0000-000000000004';
+  v_snap  jsonb;
+  v_sum   numeric;
+  v_r     jsonb;
+  v_l     jsonb;
+  v_id    uuid;
+  v_text  text;
+begin
+  perform t_plan('business');
+  perform t_as(v_owner);
+  v_snap := public.passport_snapshot();
+  perform t_su();
+  select sum((p->>'points')::numeric) into v_sum from jsonb_array_elements(v_snap->'parts') p;
+  perform t_rec('the evidence score is the sum of its seven parts, between 0 and 100',
+    (v_snap->>'score')::int between 0 and 100 and abs((v_snap->>'score')::numeric - v_sum) <= 0.5
+    and jsonb_array_length(v_snap->'parts') = 7, v_snap->>'score' || ' vs ' || v_sum);
+  perform t_rec('no part goes over its maximum',
+    not exists (select 1 from jsonb_array_elements(v_snap->'parts') p where (p->>'points')::numeric > (p->>'max')::numeric
+                                                                         or (p->>'points')::numeric < 0));
+  perform t_rec('the safe loan keeps the repayment within 30% of monthly free cash',
+    (v_snap->'safe_loan'->>'amount')::numeric = 0
+    or (v_snap->'safe_loan'->>'monthly_payment')::numeric <= 0.30 * (v_snap->'figures'->>'free_cash_month')::numeric + 0.01,
+    (v_snap->'safe_loan')::text || ' free ' || (v_snap->'figures'->>'free_cash_month'));
+  perform t_rec('12 months of sales are listed, and 6-month sales match the books',
+    jsonb_array_length(v_snap->'monthly_sales') = 12
+    and (v_snap->'figures'->>'sales_6m')::numeric = (select coalesce(sum(total_amount - returned_total), 0) from sales_orders
+         where tenant_id = t_id('tenant') and not voided and transaction_date > public.shop_today() - 182));
+
+  v_text := v_snap::text;
+  perform t_as(v_owner);
+  v_r := public.passport_store(v_text, repeat('a', 64), 'c2lnbmF0dXJl', 'Moniepoint Loans', 30, true);
+  v_l := public.passport_list();
+  perform t_su();
+  perform t_rec('issuing stores the exact signed text with a 64-character link token',
+    length(v_r->>'token') = 64 and (select snapshot_text = v_text and lender_name = 'Moniepoint Loans' from passports where token = v_r->>'token'));
+  select id into v_id from passports where token = v_r->>'token';
+
+  perform t_su();
+  execute 'set role anon';
+  perform t_err('a browser can''t read a Passport row directly',
+    format('select public.passport_lookup(%L)', v_r->>'token'), 'permission denied');
+  execute 'reset role';
+  execute 'set role service_role';
+  v_l := public.passport_lookup(v_r->>'token');
+  execute 'reset role';
+  perform t_rec('the verify function can read it by its link, and the view is counted',
+    v_l->>'snapshot_text' = v_text and (select views = 1 from passports where id = v_id));
+  execute 'set role service_role';
+  perform t_rec('a wrong token finds nothing', public.passport_lookup(repeat('0', 64)) is null and public.passport_lookup('x') is null);
+  execute 'reset role';
+
+  perform t_as(v_owner);
+  perform t_err('a snapshot from another business can''t be stored',
+    format('select public.passport_store(%L, %L, %L, null, 30, true)', jsonb_set(v_snap, '{tenant_id}', to_jsonb(gen_random_uuid()::text))::text, repeat('a', 64), 'c2ln'),
+    'another business');
+  perform t_err('an unsigned snapshot can''t be stored',
+    format('select public.passport_store(%L, %L, %L, null, 30, true)', v_text, 'nothex', ''), 'signed');
+  perform t_err('a Passport is never made without the owner''s consent',
+    format('select public.passport_store(%L, %L, %L)', v_text, repeat('a', 64), 'c2ln'), 'agree to share');
+  perform public.passport_revoke(v_id);
+  perform t_su();
+  perform t_rec('a revoked link says so and stops counting views',
+    (select revoked_at is not null from passports where id = v_id)
+    and (public.passport_lookup(v_r->>'token')->>'revoked_at') is not null
+    and (select views = 1 from passports where id = v_id));
+
+  perform t_rec('issuing records the owner''s consent in the audit log',
+    exists (select 1 from audit_logs where action = 'passport_issued' and (meta->>'consent')::boolean));
+  update passports set revoked_at = now() - interval '91 days', expires_at = now() - interval '60 days' where id = v_id;
+  perform t_as(v_owner);
+  perform public.passport_list();
+  perform t_su();
+  perform t_rec('a link stopped more than 90 days ago is deleted', not exists (select 1 from passports where id = v_id));
+
+  perform t_as(v_books);
+  perform t_err('only the owner can create a Passport', 'select public.passport_snapshot()', 'Only the owner');
+  perform t_su();
+  perform t_plan('growth');
+  perform t_as(v_owner);
+  perform t_err('the Passport is on the Business plan', 'select public.passport_snapshot()', 'Business');
+  perform t_su();
+end $$;
+
+-- ---------- 0073: which plan gets the new tools ----------
+do $$
+declare
+  v_owner uuid := '00000000-0000-0000-0000-000000000001';
+  v_st    uuid;
+begin
+  select id into v_st from bank_statements where tenant_id = t_id('tenant') order by created_at desc limit 1;
+
+  perform t_su();
+  update tenants set plan = 'free', plan_expires_at = null where id = t_id('tenant');
+  perform t_as(v_owner);
+  perform t_err('Free has no Monday brief', 'select public.weekly_brief()', 'Growth');
+  perform t_err('Free has no days of stock left', 'select * from public.product_sales_rate(null)', 'Growth');
+  perform t_rec('Free still gets the alerts bell', public.alerts_summary() is not null);
+
+  perform t_su();
+  perform t_plan('growth');
+  update tenants set plan_expires_at = now() + interval '30 days' where id = t_id('tenant');
+  perform t_as(v_owner);
+  perform t_rec('Growth gets the Monday brief', public.weekly_brief() is not null);
+  perform t_rec('Growth gets days of stock left', (select count(*) >= 0 from public.product_sales_rate(null)));
+  perform t_err('the bank check is Business only', format('select public.bank_check_flags(%L::uuid)', v_st), 'Business');
+  perform t_err('marking a bank flag fine is Business only', format('select public.bank_flag_set(%L::uuid, %L, %L)', v_st, 'k', 'fine'), 'Business');
+
+  perform t_su();
+  update tenants set plan = 'trial', trial_ends_at = now() + interval '7 days' where id = t_id('tenant');
+  perform t_as(v_owner);
+  perform t_rec('a trial gets Cash ahead to try', public.cash_forecast(13) is not null);
+  perform t_rec('a trial gets the Monday brief', public.weekly_brief() is not null);
+  perform t_err('a trial can''t make a Financial Passport', 'select public.passport_snapshot()', 'not during the free trial');
+  perform t_err('a trial can''t run the bank check', format('select public.bank_check_flags(%L::uuid)', v_st), 'not during the free trial');
+  perform t_err('the original functions can''t be called around the check', format('select public.bank_check_flags_core(%L::uuid)', v_st), 'permission denied');
+
+  perform t_su();
+  perform t_plan('business');
+  update tenants set plan_expires_at = now() + interval '30 days' where id = t_id('tenant');
+  perform t_as(v_owner);
+  perform t_rec('Business gets the bank check', public.bank_check_flags(v_st) is not null);
+  perform t_su();
+end $$;
+
 select name, pass, detail from t_results order by n;

@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PackagePlus, ShoppingBag, ShoppingCart } from 'lucide-react';
-import { reorder as reorderApi, ReorderSuggestion } from '../lib/api';
+import { PackagePlus, ShoppingBag, ShoppingCart, Copy, MessageCircle, Check, X } from 'lucide-react';
+import Modal from './Modal';
+import { reorder as reorderApi, suppliers as suppliersApi, ReorderSuggestion, Supplier } from '../lib/api';
+import { useAuth } from '../lib/AuthContext';
+import { whatsappLink } from '../lib/whatsapp';
+import { groupBySupplier, reorderMessage } from '../lib/reorderMessage';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
 import { useBranches } from '../lib/useBranches';
@@ -20,8 +24,25 @@ export default function ReorderSuggestions() {
   const { data, loading, refetch } = useQuery<ReorderSuggestion[]>(
     () => reorderApi.suggestions().catch(() => []), []);
   const createMut = useMutation(reorderApi.createOrders);
+  const { tenant } = useAuth();
+  const suppliersQ = useQuery<Supplier[]>(() => suppliersApi.list().catch(() => []), []);
+  const phoneOf = useMemo(() => new Map((suppliersQ.data ?? []).map(s => [s.id, s.phone])), [suppliersQ.data]);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [review, setReview] = useState<{ key: string; name: string; phone: string | null; text: string } | null>(null);
 
   const needed = useMemo(() => (data ?? []).filter(s => s.suggested_qty > 0), [data]);
+  const groups = useMemo(() => groupBySupplier(needed), [needed]);
+
+  const copyGroup = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      toast.success('Copied. Paste it into WhatsApp.');
+      window.setTimeout(() => setCopied(c => (c === key ? null : c)), 2000);
+    } catch {
+      toast.error('Could not copy. Use the WhatsApp button instead.');
+    }
+  };
   const neededMaterials = useMemo(() => needed.filter(s => s.product_kind === 'material'), [needed]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -106,6 +127,56 @@ export default function ReorderSuggestions() {
           </label>
         ))}
       </div>
+
+      {groups.length > 0 && (
+        <div className="reorder-send">
+          <h4>Send the list to your suppliers</h4>
+          <p>One message per supplier, ready for WhatsApp.</p>
+          {groups.map(g => {
+            const key = g.supplierId ?? 'none';
+            const msg = reorderMessage(g, tenant?.name);
+            const phone = g.supplierId ? phoneOf.get(g.supplierId) : null;
+            return (
+              <div className="reorder-send-row" key={key}>
+                <div className="reorder-send-who">
+                  <strong>{g.supplierName}</strong>
+                  <span>{g.items.length} item{g.items.length === 1 ? '' : 's'}: {g.items.slice(0, 3).map(i => i.name).join(', ')}{g.items.length > 3 ? '…' : ''}</span>
+                </div>
+                <div className="reorder-send-actions">
+                  <button type="button" className="btn-secondary btn-sm reorder-wa" onClick={() => setReview({ key, name: g.supplierName, phone: phone ?? null, text: msg })}
+                          aria-haspopup="dialog" aria-label={`Review and send the order to ${g.supplierName}`}>
+                    <MessageCircle size={14} aria-hidden="true" /> Review and send
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {review && (
+        <Modal onClose={() => setReview(null)} maxWidth={520}>
+          <div className="modal-header">
+            <h2>Order for {review.name}</h2>
+            <button className="close-btn" onClick={() => setReview(null)} aria-label="Close"><X size={18} /></button>
+          </div>
+          <div className="modal-body reorder-review">
+            <p className="reorder-review-to">
+              {review.phone ? <>Sends to <strong>{review.phone}</strong> on WhatsApp.</> : <>No phone number saved for this supplier, so WhatsApp will ask you to pick the chat.</>}
+            </p>
+            <label htmlFor="reorder-msg">Message <span>(you can change it before sending)</span></label>
+            <textarea id="reorder-msg" rows={10} value={review.text} onChange={e => setReview(r => r && { ...r, text: e.target.value })} />
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn-secondary" onClick={() => copyGroup(review.key, review.text)}>
+              {copied === review.key ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />} {copied === review.key ? 'Copied' : 'Copy'}
+            </button>
+            <a className="btn-primary" href={whatsappLink(review.phone, review.text)} target="_blank" rel="noopener noreferrer" onClick={() => setReview(null)}>
+              <MessageCircle size={15} aria-hidden="true" /> Send on WhatsApp
+            </a>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

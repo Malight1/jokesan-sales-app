@@ -17,7 +17,12 @@ export type Feature =
   | 'debt_reminders'
   | 'custom_fields'
   | 'debt_tools'    // 0064: aging, statements, write-offs, opening debts, repeats, due dates
-  | 'accounting';   // 0064: Bank & Cash, cash flow, balance sheet, statement checking, closed books
+  | 'accounting'    // 0064: Bank & Cash, cash flow, balance sheet, statement checking, closed books
+  | 'cash_forecast' // 0069: Cash ahead, 13 weeks with what-ifs
+  | 'bank_check'    // 0071: problems found on bank statements, explained
+  | 'passport'      // 0072: Financial Passport for lenders
+  | 'days_left'     // 0073: days of stock left on Products
+  | 'weekly_brief'; // 0073: Monday brief
 
 const PLAN_LEVEL: Record<string, number> = {
   free: 1,
@@ -43,7 +48,18 @@ const FEATURE_LEVEL: Record<Feature, number> = {
   custom_fields: 3,
   debt_tools: 2,
   accounting: 3,
+  cash_forecast: 3,
+  bank_check: 3,
+  passport: 3,
+  days_left: 2,
+  weekly_brief: 2,
 };
+
+// A free trial counts as Business but does not open these (0073): a Passport
+// from two weeks of data would mislead a lender, and each bank check costs
+// an AI call. Mirrors trial_locked() in the database.
+const TRIAL_LOCKED: Feature[] = ['bank_check', 'passport'];
+export const isTrialLocked = (feature: Feature) => TRIAL_LOCKED.includes(feature);
 
 type PlanTenant = Pick<Tenant, 'plan' | 'trial_ends_at' | 'plan_expires_at'>;
 
@@ -64,6 +80,7 @@ export function effectivePlan(tenant: PlanTenant | null | undefined): string {
 /** Pass the tenant (preferred, so a lapsed plan counts as Free) or a plan id. */
 export function hasFeature(planOrTenant: PlanTenant | string | null | undefined, feature: Feature): boolean {
   const plan = typeof planOrTenant === 'object' && planOrTenant !== null ? effectivePlan(planOrTenant) : planOrTenant;
+  if (plan === 'trial' && isTrialLocked(feature)) return false;
   return (PLAN_LEVEL[plan ?? ''] ?? 1) >= FEATURE_LEVEL[feature];
 }
 

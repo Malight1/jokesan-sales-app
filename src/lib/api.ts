@@ -980,7 +980,26 @@ export const bank = {
   finish: (id: string) => rpcVoid('bank_finish_statement', { p_statement: id }),
   reopen: (id: string) => rpcVoid('bank_reopen_statement', { p_statement: id }),
   remove: (id: string) => rpcVoid('bank_delete_statement', { p_statement: id }),
+  // Problems found on a statement, explained in plain words (0071).
+  flags: (id: string) => rpc<BankFlag[]>('bank_check_flags', { p_statement: id }),
+  setFlag: (id: string, key: string, status: 'open' | 'fine') => rpcVoid('bank_flag_set', { p_statement: id, p_key: key, p_status: status }),
+  explain: async (id: string, key: string): Promise<{ explanation: string; source: 'saved' | 'ai' | 'template' }> => {
+    const { data, error } = await supabase.functions.invoke('bank-explain', { body: { statement_id: id, key } });
+    if (error) throw new Error(error.message);
+    if (data?.error) throw new Error(data.error);
+    return data;
+  },
 };
+
+export type BankFlagKind = 'transfer_missing' | 'cash_not_banked' | 'paid_twice' | 'personal_spend';
+export interface BankFlag {
+  key: string; kind: BankFlagKind; title: string; amount: number; date: string;
+  severity: number; status: 'open' | 'fine'; hash: string; explanation: string | null;
+  line_id?: string;
+  resolved_by?: string | null; resolved_at?: string | null;
+  summary?: { takings: number; spent: number; deposited: number };
+  evidence: Record<string, any>[];
+}
 
 // Balance sheet (migration 0063): right now, the whole business.
 export interface BalanceSheet {
@@ -1267,6 +1286,100 @@ export const reorder = {
       p_material_ids: materialIds ?? null, ...(branchId ? { p_branch: branchId } : {}),
     }),
 };
+
+// ============================================================
+// ALERTS BELL + DAYS OF STOCK LEFT (migration 0068)
+// Each section is only there for roles that can act on it.
+// ============================================================
+export interface AlertsSummary {
+  debts?: { count: number; total: number; top: { id: string; doc_no: string | null; name: string; amount: number; days: number }[] };
+  bills?: { count: number; total: number; top: { id: string; name: string; amount: number; due: string }[] };
+  expiring?: { count: number; expired: number; top: { id: string; name: string; batch_no: string | null; expiry_date: string; qty: number; kind: 'product' | 'material' }[] };
+  bank?: { count: number; statements: number };
+}
+export interface SalesRate { finished_good_id: string; daily_avg: number; sold_28: number; }
+
+export const alerts = {
+  summary: () => rpc<AlertsSummary>('alerts_summary'),
+  // Units sold a day over 28 days; branch null = the whole business.
+  salesRate: (branchId?: string | null) => rpc<SalesRate[]>('product_sales_rate', { p_branch: branchId ?? null }),
+};
+
+// ============================================================
+// CASH AHEAD (migration 0069): 13 weeks forward, from the books.
+// ============================================================
+export const cashAhead = {
+  forecast: (weeks = 13) => rpc<import('./forecast').Forecast>('cash_forecast', { p_weeks: weeks }),
+};
+
+// ============================================================
+// MONDAY BRIEF (migration 0070)
+// ============================================================
+export const brief = {
+  get: () => rpc<import('./brief').BriefData>('weekly_brief'),
+};
+
+// ============================================================
+// FINANCIAL PASSPORT (migration 0072)
+// ============================================================
+export interface PassportPart { key: string; label: string; points: number; max: number; detail: string; }
+export interface PassportSnapshot {
+  version: number;
+  business: { name: string; rc_number: string | null; address: string | null; type: string; on_profixbook_since: string };
+  as_of: string;
+  score: number;
+  band: 'Strong' | 'Good' | 'Fair' | 'Building';
+  parts: PassportPart[];
+  figures: {
+    sales_6m: number; sales_12m: number; gross_margin_pct: number | null;
+    avg_balance_90d: number; lowest_balance_90d: number; free_cash_month: number;
+    owed_by_customers: number; months_of_data: number;
+  };
+  monthly_sales: { month: string; sales: number }[];
+  bank: { statements: number; lines: number; matched: number; from: string | null; to: string | null };
+  safe_loan: { amount: number; months: number; rate_pct: number; monthly_payment: number };
+}
+export interface PassportIssued {
+  id: string; token: string; lender_name: string | null; score: number; band: string; safe_loan: number;
+  issued_at: string; expires_at: string; revoked_at: string | null; views: number; last_viewed_at: string | null;
+}
+export type PassportStatus = 'valid' | 'changed' | 'revoked' | 'expired' | 'not_found' | 'error';
+export interface PassportCheck {
+  status: PassportStatus;
+  snapshot?: PassportSnapshot | null;
+  fingerprint?: string;
+  hash?: string;
+  issued_at?: string; expires_at?: string; revoked_at?: string | null; lender_name?: string | null;
+}
+
+async function invokeFn<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(name, { body });
+  if (error) throw new Error(error.message);
+  if (data?.error) throw new Error(data.error);
+  return data as T;
+}
+
+export const passport = {
+  preview: () => rpc<PassportSnapshot>('passport_snapshot'),
+  list: () => rpc<PassportIssued[]>('passport_list'),
+  issue: (lenderName: string | null, days: number, consent: boolean) =>
+    invokeFn<{ id: string; token: string; expires_at: string; hash: string }>('passport-issue', { lender_name: lenderName, days, consent }),
+  revoke: (id: string) => rpcVoid('passport_revoke', { p_id: id }),
+  // The exact signed copy of one issued link, for the PDF. Read through the
+  // owner's own table access, so it doesn't count as a lender view.
+  signed: async (id: string) => {
+    const { data, error } = await supabase.from('passports')
+      .select('snapshot_text, hash, token, issued_at, expires_at, lender_name').eq('id', id).single();
+    if (error) throw new Error(error.message);
+    return { ...data, snapshot: JSON.parse(data.snapshot_text) as PassportSnapshot } as {
+      snapshot: PassportSnapshot; hash: string; token: string; issued_at: string; expires_at: string; lender_name: string | null;
+    };
+  },
+  // Public: what a lender's link opens. No sign-in needed.
+  check: (token: string) => invokeFn<PassportCheck>('passport-verify', { token }),
+};
+
+export const passportLink = (token: string) => `${window.location.origin}/passport/${token}`;
 
 // ============================================================
 // E-INVOICING (NRS) READINESS (migration 0035, Phase 7c)

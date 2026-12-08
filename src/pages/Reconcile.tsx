@@ -10,6 +10,7 @@ import { Loading, ErrorState } from '../components/DataStates';
 import Modal from '../components/Modal';
 import ConfirmDialog from '../components/ConfirmDialog';
 import PlanLock from '../components/PlanLock';
+import BankProblems from '../components/BankProblems';
 import { hasFeature } from '../lib/features';
 import './Reconcile.scss';
 
@@ -120,6 +121,10 @@ export default function Reconcile() {
           <span className="rc-bar" aria-hidden="true"><span style={{ width: `${counts.all ? (finished / counts.all) * 100 : 0}%` }} /></span>
         </div>
       </section>
+
+      {hasFeature(tenant, 'bank_check')
+        ? <BankProblems statementId={st.id} onChanged={q.refetch} refreshKey={`${counts.matched}:${counts.ignored}`} />
+        : <PlanLock feature="bank_check" title="Problems we found"><p>We compare this statement with your sales, cash and supplier payments, then explain anything that doesn't add up in plain words: transfers that never landed, cash that wasn't banked, bills paid twice.</p></PlanLock>}
 
       <section className="card rc-lines">
         <div className="rc-lines-head">

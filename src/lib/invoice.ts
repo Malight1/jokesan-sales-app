@@ -62,7 +62,7 @@ export function loadFonts(): Promise<Record<Weight, string> | null> {
   return fontCache;
 }
 
-interface Ctx {
+export interface Ctx {
   doc: any;
   autoTable: (doc: any, opts: any) => void;
   W: number;
@@ -71,7 +71,7 @@ interface Ctx {
   money: (n: number) => string;
 }
 
-async function start(): Promise<Ctx> {
+export async function start(): Promise<Ctx> {
   const [{ default: jsPDF }, { default: autoTable }, fonts] = await Promise.all([
     import('jspdf'),
     import('jspdf-autotable'),
@@ -99,7 +99,7 @@ async function start(): Promise<Ctx> {
 }
 
 // Helvetica has bold as a style; the embedded font has a file per weight.
-function font(c: Ctx, w: Weight, size: number, color: RGB = INK) {
+export function font(c: Ctx, w: Weight, size: number, color: RGB = INK) {
   if (c.family(w) === 'helvetica') c.doc.setFont('helvetica', w === 'regular' ? 'normal' : 'bold');
   else c.doc.setFont(c.family(w), 'normal');
   c.doc.setFontSize(size);

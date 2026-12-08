@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, X, Pencil, Trash2, ScanLine, Wand2, Printer, SlidersHorizontal, PackagePlus } from 'lucide-react';
-import { finishedGoods as goodsApi, stock, customFieldDefs, FinishedGood, StockLevel, CustomFieldDef } from '../lib/api';
+import { finishedGoods as goodsApi, stock, customFieldDefs, alerts as alertsApi, FinishedGood, StockLevel, CustomFieldDef, SalesRate } from '../lib/api';
+import { daysLeft, daysLeftText } from '../lib/stockDays';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
 import { useAuth } from '../lib/AuthContext';
@@ -52,6 +53,10 @@ export default function FinishedGoods() {
   const { data: rows, loading, error, refetch } = useQuery<FinishedGood[]>(() => goodsApi.list(), []);
   const levelsQ = useQuery<StockLevel[]>(() => stock.levels(null), []);
   const { data: customFieldDefsData } = useQuery<CustomFieldDef[]>(() => customFieldDefs.forEntity('finished_good').catch(() => []), []);
+  // Units sold a day over 28 days, at the branch the "here" column shows.
+  const showDaysLeft = hasFeature(tenant, 'days_left');
+  const rateQ = useQuery<SalesRate[]>(() => showDaysLeft ? alertsApi.salesRate(multi ? myBranchId : null).catch(() => []) : Promise.resolve([]), [multi, myBranchId, showDaysLeft]);
+  const rateOf = useMemo(() => new Map((rateQ.data ?? []).map(r => [r.finished_good_id, Number(r.daily_avg)])), [rateQ.data]);
   const createMut = useMutation(goodsApi.create);
   const updateMut = useMutation((id: string, g: Partial<FinishedGood>) => goodsApi.update(id, g));
   const removeMut = useMutation(goodsApi.remove);
@@ -207,6 +212,18 @@ export default function FinishedGoods() {
     { key: 'selling_price', header: 'Selling Price', align: 'right', value: g => g.selling_price,
       render: g => g.selling_price > 0 ? fmt(g.selling_price) : <span className="badge-warning">No price</span> },
     ...qtyColumns,
+    ...(showDaysLeft ? [{ key: 'days_left', header: 'Days Left', align: 'right' as const,
+      value: (g: FinishedGood) => daysLeft(qtyHere(g), rateOf.get(g.id)).days ?? Number.MAX_SAFE_INTEGER,
+      render: (g: FinishedGood) => {
+        const d = daysLeft(qtyHere(g), rateOf.get(g.id));
+        const rate = rateOf.get(g.id);
+        return (
+          <span className={`days-left is-${d.tone}`}
+                title={rate ? `About ${rate < 10 ? rate.toFixed(1) : Math.round(rate)} sold a day over the last 4 weeks` : 'Nothing sold in the last 4 weeks'}>
+            {daysLeftText(d)}
+          </span>
+        );
+      } }] : []),
     { key: 'value', header: manyBranches ? 'Value at Price (all)' : 'Value at Price', align: 'right', value: g => g.selling_price * g.qty_balance, render: g => fmt(g.selling_price * g.qty_balance) },
     ...(showCost ? [{ key: 'cost_value', header: 'Value at Cost', align: 'right' as const,
         value: (g: FinishedGood) => costAt.get(g.id), render: (g: FinishedGood) => fmt(costAt.get(g.id)) }] : []),

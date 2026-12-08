@@ -7,6 +7,7 @@ import {
 } from '../lib/api';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
+import { useOpenFromUrl } from '../lib/useOpenFromUrl';
 import { useAuth } from '../lib/AuthContext';
 import { generateQuotePdf } from '../lib/invoice';
 import { whatsappLink, howToPayLines } from '../lib/whatsapp';
@@ -97,6 +98,7 @@ export default function Quotes() {
   const canSubmit = validItems.length > 0;
 
   const resetForm = () => setForm(blankForm());
+  useOpenFromUrl('new-quote', () => { resetForm(); setShowModal(true); });
 
   const submitQuote = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1,0 +1,76 @@
+@use '../../styles/variables' as *;
+
+.pp { display: flex; flex-direction: column; gap: 1rem; }
+
+.pp-hero {
+  display: flex; gap: 1.5rem; align-items: center;
+  background: $white; border: 1px solid $gray-200; border-radius: $radius-lg;
+  padding: 1.25rem 1.4rem;
+}
+.pp-hero-text {
+  flex: 1; min-width: 0;
+  h2 { margin: 0.1rem 0 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.015em; color: $gray-900; }
+  p { margin: 0.3rem 0 0; font-size: $font-size-sm; color: $gray-600; line-height: 1.55; }
+}
+.pp-eyebrow { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: $gray-500; }
+
+.pp-ring { position: relative; flex-shrink: 0; }
+.pp-ring svg { display: block; }
+.pp-ring-track { fill: none; stroke: $gray-100; stroke-width: 10; }
+.pp-ring-fill { fill: none; stroke: $primary; stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 0.9s $ease; }
+.pp-ring.band-strong .pp-ring-fill { stroke: $success; }
+.pp-ring.band-fair .pp-ring-fill { stroke: #d97706; }
+.pp-ring.band-building .pp-ring-fill { stroke: $gray-400; }
+.pp-ring-text {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  strong { font-size: 2.3rem; font-weight: 800; line-height: 1; color: $gray-900; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  span { margin-top: 0.2rem; font-size: $font-size-xs; font-weight: 700; color: $gray-500; }
+}
+
+.pp-loan {
+  margin-top: 0.85rem; padding: 0.75rem 0.9rem;
+  background: $primary-light; border: 1px solid $primary-100; border-radius: $radius;
+  display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.8rem; align-items: baseline;
+  span { font-size: $font-size-xs; font-weight: 700; color: $primary-darker; }
+  strong { font-size: 1.25rem; font-weight: 800; color: $gray-900; font-variant-numeric: tabular-nums; text-align: right; }
+  small { grid-column: 1 / -1; font-size: 0.78rem; color: $gray-600; line-height: 1.45; }
+}
+
+.pp-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
+.pp-fig {
+  background: $white; border: 1px solid $gray-200; border-radius: $radius-lg; padding: 0.8rem 0.9rem;
+  display: flex; flex-direction: column; gap: 0.2rem;
+  span { font-size: $font-size-xs; font-weight: 600; color: $gray-500; }
+  strong { font-size: 1.08rem; font-weight: 800; color: $gray-900; font-variant-numeric: tabular-nums; }
+  &.is-bad strong { color: $danger; }
+}
+
+.pp-card {
+  background: $white; border: 1px solid $gray-200; border-radius: $radius-lg; padding: 1rem 1.1rem;
+  h3 { margin: 0 0 0.6rem; font-size: $font-size-base; font-weight: 700; color: $gray-900; }
+}
+.pp-chart { width: 100%; min-height: 200px; }
+.pp-muted { font-size: $font-size-sm; color: $gray-500; margin: 0; }
+.pp-bankline { margin-top: 0.85rem; line-height: 1.5; }
+
+.pp-parts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem 1.5rem; }
+.pp-part-top { display: flex; justify-content: space-between; gap: 0.5rem; }
+.pp-part-label { font-size: $font-size-sm; font-weight: 700; color: $gray-800; }
+.pp-part-pts { font-size: $font-size-xs; font-weight: 700; color: $gray-500; font-variant-numeric: tabular-nums; }
+.pp-bar {
+  display: block; height: 6px; margin: 0.35rem 0; background: $gray-100; border-radius: $radius-full; overflow: hidden;
+  span { display: block; height: 100%; background: $primary; border-radius: inherit; transition: width 0.6s $ease; }
+  span.is-mid { background: #d97706; }
+  span.is-low { background: $danger; }
+}
+.pp-part-detail { font-size: 0.78rem; color: $gray-500; }
+
+@media (max-width: 720px) {
+  .pp-hero { flex-direction: column; align-items: stretch; text-align: left; .pp-ring { align-self: center; } }
+  .pp-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pp-parts { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-ring-fill, .pp-bar span { transition: none; } }
+@media print {
+  .pp-hero, .pp-fig, .pp-card { break-inside: avoid; }
+}

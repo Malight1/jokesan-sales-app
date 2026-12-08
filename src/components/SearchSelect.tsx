@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
+import { matchesQuery, norm } from '../lib/fuzzy';
 import './SearchSelect.scss';
 
 export interface SearchOption {
@@ -33,7 +34,6 @@ interface Props {
 }
 
 const MAX_ROWS = 60;
-const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 // A dropdown you can type into. Native <select> can't be searched on a
 // phone, and once a shop has a few hundred customers scrolling for one
@@ -66,14 +66,7 @@ export default function SearchSelect({
   const q = norm(query.trim());
   const matches = useMemo(() => {
     if (!q) return sorted;
-    const words = q.split(/\s+/);
-    const digits = q.replace(/\D/g, '');
-    return sorted.filter(o => {
-      const hay = norm(`${o.label} ${o.hint ?? ''}`);
-      if (words.every(w => hay.includes(w))) return true;
-      // "0803 123" should find 08031234567 however the number was typed in.
-      return digits.length >= 3 && !/[a-z]/.test(q) && hay.replace(/\D/g, '').includes(digits);
-    });
+    return sorted.filter(o => matchesQuery(`${o.label} ${o.hint ?? ''}`, q));
   }, [sorted, q]);
 
   type Row = { kind: 'empty' } | { kind: 'opt'; opt: SearchOption } | { kind: 'create' };
