@@ -28,8 +28,14 @@ describe('offline queue', () => {
   it('replays a queued payment as a payment, never as a sale', async () => {
     enqueuePayment({ saleId: 's1', amount: 5000, paymentTypeId: 'cash' }, 'Payment ₦5,000');
     await flushQueue();
-    expect(mockSales.addPayment).toHaveBeenCalledWith('s1', 5000, 'cash');
+    expect(mockSales.addPayment).toHaveBeenCalledWith('s1', 5000, 'cash', undefined);
     expect(mockSales.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps the payment reference when it replays', async () => {
+    enqueuePayment({ saleId: 's2', amount: 1200, paymentTypeId: 'tr', reference: 'FT2612' }, 'Payment ₦1,200');
+    await flushQueue();
+    expect(mockSales.addPayment).toHaveBeenCalledWith('s2', 1200, 'tr', 'FT2612');
   });
 
   it('keeps a rejected item for the cashier and carries on with the rest', async () => {

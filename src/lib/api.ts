@@ -101,7 +101,9 @@ export interface PurchaseOrder {
   ordered_at?: string | null;
 }
 export interface PurchaseOrderLine {
-  id: string; purchase_order_id: string; material_id: string;
+  id: string; purchase_order_id: string;
+  // Exactly one of these (migration 0067): a raw material or a product.
+  material_id: string | null; finished_good_id: string | null;
   qty_ordered: number; qty_received: number; unit_cost: number;
 }
 export interface GoodsReceipt {
@@ -554,7 +556,7 @@ export const purchases = {
   // once for the same order as goods arrive in parts.
   createOrder: (params: {
     supplierId: string | null;
-    lines: { material_id: string; qty: number; unit_cost: number }[];
+    lines: { material_id?: string; finished_good_id?: string; qty: number; unit_cost: number }[];  // one id per line
     expectedDate?: string | null; branchId?: string | null;
   }) =>
     rpc<string>('create_purchase_order', {
@@ -918,9 +920,19 @@ export const money = {
     rpc<CashFlow>('report_cash_flow', { p_from: from || null, p_to: to || null }),
   lines: (accountId: string) => runAll<MoneyLine>((f, t) => supabase.from('money_ledger').select('*')
     .eq('account_id', accountId).order('entry_date', { ascending: false }).order('id', { ascending: false }).range(f, t)),
-  saveAccount: (a: Partial<MoneyAccount>) => a.id
-    ? run<MoneyAccount>(supabase.from('money_accounts').update(a).eq('id', a.id).select().single())
-    : run<MoneyAccount>(supabase.from('money_accounts').insert(a).select().single()),
+  saveAccount: async (a: Partial<MoneyAccount>) => {
+    // Only one account can be the main one (a unique index). Making this
+    // one main hands the job over: the old main account steps down first,
+    // otherwise the save fails on the index.
+    if (a.is_default) {
+      let q = supabase.from('money_accounts').update({ is_default: false }).eq('is_default', true);
+      if (a.id) q = q.neq('id', a.id);
+      await run<unknown>(q);
+    }
+    return a.id
+      ? run<MoneyAccount>(supabase.from('money_accounts').update(a).eq('id', a.id).select().single())
+      : run<MoneyAccount>(supabase.from('money_accounts').insert(a).select().single());
+  },
   addEntry: (e: { kind: MoneyEntryKind; from_account?: string | null; to_account?: string | null; amount: number; entry_date: string; note?: string | null }) =>
     run<{ id: string }>(supabase.from('money_entries').insert(e).select('id').single()),
   // Every movement in every account between two dates (accountant pack).

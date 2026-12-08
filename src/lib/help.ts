@@ -155,6 +155,7 @@ const HELP: Record<string, PageHelp> = {
       'Choose Buy Stock (Quick Purchase if you make products) and pick the supplier.',
       'Add each item with the quantity and what you paid.',
       'Enter any supplier VAT, and the amount you paid now. The rest is what you owe them.',
+      'Ordering ahead? Choose Order Stock. Nothing is owed until you Receive it, and you can receive it in parts as it arrives.',
     ],
     tips: [
       { target: 'purch-new', title: 'Buy stock', body: 'Every purchase adds stock at what it cost you, so your profit stays real.' },

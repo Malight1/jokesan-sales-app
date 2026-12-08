@@ -17,7 +17,7 @@ const QUEUE_KEY = 'sf_offline_queue';
 
 export type QueuedOp =
   | { type: 'sale'; payload: Parameters<typeof sales.create>[0] }
-  | { type: 'sale_payment'; payload: { saleId: string; amount: number; paymentTypeId: string | null } };
+  | { type: 'sale_payment'; payload: { saleId: string; amount: number; paymentTypeId: string | null; reference?: string } };
 
 export type QueuedItem = QueuedOp & {
   id: string;
@@ -67,7 +67,7 @@ export function enqueueSale(payload: Parameters<typeof sales.create>[0], label: 
   return enqueue({ type: 'sale', payload }, label);
 }
 
-export function enqueuePayment(payload: { saleId: string; amount: number; paymentTypeId: string | null }, label: string): QueuedItem {
+export function enqueuePayment(payload: { saleId: string; amount: number; paymentTypeId: string | null; reference?: string }, label: string): QueuedItem {
   return enqueue({ type: 'sale_payment', payload }, label);
 }
 
@@ -86,7 +86,7 @@ async function replay(item: QueuedItem): Promise<void> {
       await sales.create(item.payload);
       return;
     case 'sale_payment':
-      await sales.addPayment(item.payload.saleId, item.payload.amount, item.payload.paymentTypeId);
+      await sales.addPayment(item.payload.saleId, item.payload.amount, item.payload.paymentTypeId, item.payload.reference);
       return;
     default:
       throw new Error('This app version does not know how to sync this item.');

@@ -1,0 +1,135 @@
+@use '../styles/variables' as *;
+
+.ss {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.ss-control {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 42px;
+  padding: 0 0.6rem 0 0.8rem;
+  border: 1px solid $gray-300;
+  border-radius: $radius-sm;
+  background: $white;
+  cursor: text;
+  transition: $transition;
+
+  &:hover { border-color: $gray-400; }
+  .ss.is-open &,
+  &:focus-within { border-color: $primary; box-shadow: $ring; }
+  .ss.is-disabled & { background: $gray-100; cursor: not-allowed; }
+  .ss.is-needed & { border-color: $warning; box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15); }
+}
+
+// Beats the global `.form-group input` rule, which would draw a second box.
+.ss .ss-control .ss-input,
+.ss .ss-control .ss-input:hover,
+.ss .ss-control .ss-input:focus {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  padding: 0.55rem 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font: inherit;
+  font-size: $font-size-sm;
+  color: $gray-900;
+  outline: none;
+  text-overflow: ellipsis;
+}
+.ss .ss-control .ss-input:disabled { background: transparent; color: $gray-500; }
+.ss:not(.is-open) .ss-input::placeholder { color: $gray-700; }
+
+.ss-icon { color: $gray-400; flex-shrink: 0; }
+.ss-chev {
+  color: $gray-500;
+  flex-shrink: 0;
+  transition: transform 160ms $ease;
+  .ss.is-open & { transform: rotate(180deg); color: $primary; }
+}
+
+.ss-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: $radius-full;
+  background: transparent;
+  color: $gray-400;
+  cursor: pointer;
+  flex-shrink: 0;
+  &:hover { background: $gray-100; color: $gray-700; }
+  &:focus-visible { outline: 2px solid $primary; outline-offset: 1px; }
+}
+
+.ss-pop {
+  margin-top: 0.35rem;
+  border: 1px solid $gray-200;
+  border-radius: $radius-sm;
+  background: $white;
+  box-shadow: $shadow-md;
+  overflow: hidden;
+  animation: ss-in 140ms $ease;
+}
+
+@keyframes ss-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.ss-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.3rem;
+  max-height: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ss-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: $font-size-sm;
+  color: $gray-800;
+
+  &.is-active { background: $gray-100; }
+  &.is-selected { color: $primary-dark; font-weight: 600; }
+  &.is-selected.is-active { background: $primary-100; }
+  &.is-empty { color: $gray-600; }
+  &.is-create {
+    margin-top: 0.2rem;
+    border-top: 1px solid $gray-100;
+    border-radius: 0 0 6px 6px;
+    color: $primary;
+    font-weight: 600;
+  }
+}
+
+.ss-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-hint { font-size: $font-size-xs; color: $gray-500; font-weight: 400; }
+
+.ss-none,
+.ss-more {
+  margin: 0;
+  padding: 0.55rem 0.95rem 0.7rem;
+  font-size: $font-size-xs;
+  color: $gray-500;
+  border-top: 1px solid $gray-100;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-pop { animation: none; }
+  .ss-chev { transition: none; }
+}

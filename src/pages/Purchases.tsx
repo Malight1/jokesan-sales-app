@@ -15,6 +15,7 @@ import DataTable, { Column, RowAction } from '../components/DataTable';
 import ConfirmDialog from '../components/ConfirmDialog';
 import NumberInput from '../components/NumberInput';
 import Modal from '../components/Modal';
+import SearchSelect, { SearchOption } from '../components/SearchSelect';
 import './Purchases.scss';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -187,9 +188,9 @@ export default function Purchases() {
     { key: 'purchase_date', header: 'Date', value: p => p.purchase_date, render: p => fmtDate(p.purchase_date) },
     { key: 'supplier', header: 'Supplier', value: p => supplierName(p.supplier_id),
       render: p => p.supplier_id ? supplierName(p.supplier_id) : <span className="pur-muted">No supplier</span> },
-    // Retail only ever buys through Quick Purchase, so every row would
-    // just say "Received".
-    ...(retail ? [] : [{ key: 'order_status', header: 'Order', value: (p: PurchaseOrder) => p.status ?? 'received',
+    // A shop that has never ordered ahead only ever buys through Buy
+    // Stock, so every row would just say "Received".
+    ...(retail && !(rows ?? []).some(p => p.status && p.status !== 'received') ? [] : [{ key: 'order_status', header: 'Order', value: (p: PurchaseOrder) => p.status ?? 'received',
       render: (p: PurchaseOrder) => {
         const s = orderStatusMap[p.status ?? 'received'];
         return <span className={s?.cls ?? 'badge-gray'}>{s?.label ?? p.status}</span>;
@@ -223,11 +224,8 @@ export default function Purchases() {
         </div>
         {canCreatePurchase && (
           <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-            {/* Order-then-receive is deliberately materials-only (plan §3.1):
-               purchase_order_lines.material_id stays not null, and a retail
-               tenant has no materials to order. Retail always buys through
-               Quick Purchase, which does support products. */}
-            {!retail && <button className="btn-secondary" onClick={() => setShowOrderModal(true)}><PackagePlus size={16} /> Order Stock</button>}
+            {/* Order now, receive later: materials and products (0067). */}
+            <button className="btn-secondary" onClick={() => setShowOrderModal(true)}><PackagePlus size={16} /> Order Stock</button>
             <button className="btn-primary" onClick={() => setBuying({ productId: null })} data-tour="purch-new">
               <Plus size={16} /> {label(retail, 'Quick Purchase', 'Buy Stock')}
             </button>
@@ -340,9 +338,11 @@ export default function Purchases() {
       )}
 
       {showOrderModal && (
-        <OrderMaterialsModal
+        <OrderStockModal
+          retail={retail}
           suppliers={suppliers ?? []}
           materials={materials ?? []}
+          goods={goods ?? []}
           onClose={() => setShowOrderModal(false)}
           onDone={() => { setShowOrderModal(false); refetch(); }}
         />
@@ -351,8 +351,8 @@ export default function Purchases() {
       {receiveFor && (
         <ReceivePurchaseModal
           purchase={receiveFor}
-          materialName={(id: string) => materials?.find(m => m.id === id)?.name ?? 'Unknown item'}
-          material={(id: string) => materials?.find(m => m.id === id)}
+          itemName={productName}
+          item={(i: ItemRef) => i.material_id ? materials?.find(m => m.id === i.material_id) : goods?.find(g => g.id === i.finished_good_id)}
           onClose={() => setReceiveFor(null)}
           onDone={() => { setReceiveFor(null); reloadAll(); }}
         />
@@ -507,7 +507,7 @@ function QuickPurchaseModal({ retail, suppliers, products, productsLoading, payT
             <p className="pur-intro">
               {label(retail,
                 'For goods that have arrived. Stock goes up the moment you save. To order ahead and receive later, use Order Stock.',
-                'For goods that have arrived. They go on your shelf, ready to sell at the till, the moment you save.')}
+                'For goods that have arrived. They go on your shelf, ready to sell at the till, the moment you save. To order ahead and receive later, use Order Stock.')}
             </p>
             {createMut.error && <ErrorState message={createMut.error} />}
 
@@ -515,10 +515,9 @@ function QuickPurchaseModal({ retail, suppliers, products, productsLoading, payT
               <div className="form-group">
                 <label htmlFor="pur-supplier">Supplier</label>
                 <div className="pur-with-action">
-                  <select id="pur-supplier" value={supplierId} onChange={e => setSupplierId(e.target.value)}>
-                    <option value="">No supplier (cash buy)</option>
-                    {supplierList.map(s => <option key={s.id} value={s.id}>{supplierOption(s)}</option>)}
-                  </select>
+                  <SearchSelect id="pur-supplier" value={supplierId} onChange={setSupplierId} noun="supplier"
+                                emptyLabel="No supplier (cash buy)" searchPlaceholder="Search supplier or phone"
+                                options={supplierList.map(s => ({ value: s.id, label: supplierOption(s), hint: s.phone }))} />
                   <button type="button" className="btn-secondary btn-sm" onClick={() => setShowNewSupplier(true)}>
                     <Plus size={14} /> New
                   </button>
@@ -932,34 +931,60 @@ function SupplierReturnModal({ purchase, supplierName, productName, onClose, onD
   );
 }
 
-// ---- Order materials, no stock yet (migration 0029) ----
-interface OrderLine { key: number; material_id: string; qty: number; unit_cost: number; }
-function OrderMaterialsModal({ suppliers, materials, onClose, onDone }: {
-  suppliers: Supplier[]; materials: Material[]; onClose: () => void; onDone: () => void;
+// ---- Order stock ahead, nothing moves yet (migrations 0029, 0067) ----
+// A line is a raw material or a product: a shop orders goods to resell,
+// a manufacturer orders materials, ready-made products, or both.
+interface OrderLine { key: number; item: string; qty: number; unit_cost: number; }   // item: "m:<id>" or "g:<id>"
+function OrderStockModal({ retail, suppliers, materials, goods, onClose, onDone }: {
+  retail: boolean; suppliers: Supplier[]; materials: Material[]; goods: FinishedGood[]; onClose: () => void; onDone: () => void;
 }) {
   const toast = useToast();
   const createMut = useMutation(purchasesApi.createOrder);
-  const blankLine = (): OrderLine => ({ key: ++lineSeq, material_id: '', qty: 1, unit_cost: 0 });
+  const costsQ = useQuery<any[]>(() => purchasesApi.recentCosts().catch(() => []), []);
+  const blankLine = (): OrderLine => ({ key: ++lineSeq, item: '', qty: 1, unit_cost: 0 });
   const [supplierId, setSupplierId] = useState('');
   const [expectedDate, setExpectedDate] = useState('');
   const [lines, setLines] = useState<OrderLine[]>(() => [blankLine()]);
+
+  // Newest price paid for each item, to start the unit cost from.
+  const lastCost = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of costsQ.data ?? []) {
+      const key = r.material_id ? `m:${r.material_id}` : r.finished_good_id ? `g:${r.finished_good_id}` : null;
+      if (key && !m.has(key)) m.set(key, Number(r.cost_price));
+    }
+    return m;
+  }, [costsQ.data]);
+
+  const options: SearchOption[] = useMemo(() => [
+    ...goods.map(g => ({ value: `g:${g.id}`, label: withUnit(g.name, g.unit), hint: retail ? null : 'Product' })),
+    ...(retail ? [] : materials.map(m => ({ value: `m:${m.id}`, label: withUnit(m.name, m.unit), hint: 'Raw material' }))),
+  ], [goods, materials, retail]);
 
   const addLine = () => setLines(ls => [...ls, blankLine()]);
   const removeLine = (key: number) => setLines(ls => ls.length === 1 ? [blankLine()] : ls.filter(l => l.key !== key));
   const updateLine = (key: number, patch: Partial<OrderLine>) =>
     setLines(ls => ls.map(l => l.key === key ? { ...l, ...patch } : l));
+  const pickItem = (key: number, item: string) => updateLine(key, {
+    item, ...(item && lastCost.has(item) ? { unit_cost: lastCost.get(item)! } : {}),
+  });
 
-  const validLines = lines.filter(l => l.material_id && l.qty > 0);
+  const validLines = lines.filter(l => l.item && l.qty > 0);
   const total = validLines.reduce((s, l) => s + l.qty * l.unit_cost, 0);
-  const canSubmit = validLines.length > 0;
-  const chosen = new Set(lines.map(l => l.material_id).filter(Boolean));
+  const canSubmit = validLines.length > 0 && !!supplierId;
+  const chosen = new Set(lines.map(l => l.item).filter(Boolean));
+  const noun = retail ? 'product' : 'item';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit) { toast.error('Add at least one material with a quantity.'); return; }
+    if (!supplierId) { toast.error('Choose who you are ordering from.'); return; }
+    if (!validLines.length) { toast.error(`Add at least one ${noun} with a quantity.`); return; }
     const res = await createMut.mutate({
-      supplierId: supplierId || null,
-      lines: validLines.map(l => ({ material_id: l.material_id, qty: Number(l.qty), unit_cost: Number(l.unit_cost) })),
+      supplierId,
+      lines: validLines.map(l => {
+        const [kind, id] = l.item.split(':');
+        return { ...(kind === 'g' ? { finished_good_id: id } : { material_id: id }), qty: Number(l.qty), unit_cost: Number(l.unit_cost) };
+      }),
       expectedDate: expectedDate || null,
     });
     if (res) { toast.success('Order placed. Nothing is owed until it\'s received.'); onDone(); }
@@ -967,22 +992,23 @@ function OrderMaterialsModal({ suppliers, materials, onClose, onDone }: {
   };
 
   return (
-    <Modal onClose={onClose} maxWidth={720}>
+    <Modal onClose={onClose} maxWidth={760}>
       <div className="modal-header">
-        <h2>Order Materials</h2>
+        <h2>Order Stock</h2>
         <button className="close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
       </div>
       <form onSubmit={submit}>
         <div className="modal-body">
           {createMut.error && <ErrorState message={createMut.error} />}
-          <p className="pur-intro">No stock moves and nothing is owed yet. That happens when you receive it.</p>
+          <p className="pur-intro">
+            For goods you are ordering now and will receive later. No stock moves and nothing is owed until it arrives.
+          </p>
           <div className="grid-2">
             <div className="form-group">
               <label htmlFor="ord-supplier">Supplier</label>
-              <select id="ord-supplier" value={supplierId} onChange={e => setSupplierId(e.target.value)}>
-                <option value="">Choose supplier…</option>
-                {suppliers.map(s => <option key={s.id} value={s.id}>{supplierOption(s)}</option>)}
-              </select>
+              <SearchSelect id="ord-supplier" value={supplierId} onChange={setSupplierId} noun="supplier" required
+                            placeholder="Choose supplier…" searchPlaceholder="Search supplier or phone"
+                            options={suppliers.map(s => ({ value: s.id, label: supplierOption(s), hint: s.phone }))} />
             </div>
             <div className="form-group">
               <label htmlFor="ord-date">Expected on (optional)</label>
@@ -990,46 +1016,46 @@ function OrderMaterialsModal({ suppliers, materials, onClose, onDone }: {
             </div>
           </div>
 
-          <div className="pur-section-title"><span>Materials</span></div>
+          <div className="pur-section-title"><span>{retail ? 'Products' : 'Materials and products'}</span></div>
           <div className="pur-lines">
             <div className="pur-lines-head" aria-hidden="true">
-              <span>Material</span><span>Qty</span><span>Unit cost (₦)</span><span className="is-right">Amount</span><span />
+              <span>{retail ? 'Product' : 'Item'}</span><span>Qty</span><span>Unit cost (₦)</span><span className="is-right">Amount</span><span />
             </div>
-            {lines.map(line => (
+            {lines.map((line, idx) => (
               <div className="pur-line" key={line.key}>
                 <div className="pur-line-row">
                   <div>
-                    <span className="pur-cell-label">Material</span>
-                    <select aria-label="Material" value={line.material_id} onChange={e => updateLine(line.key, { material_id: e.target.value })}>
-                      <option value="">Choose material…</option>
-                      {materials.map(m => <option key={m.id} value={m.id} disabled={m.id !== line.material_id && chosen.has(m.id)}>{withUnit(m.name, m.unit)}</option>)}
-                    </select>
+                    <span className="pur-cell-label">{retail ? 'Product' : 'Item'}</span>
+                    <SearchSelect aria-label={`${retail ? 'Product' : 'Item'}, line ${idx + 1}`} value={line.item} noun={noun}
+                                  onChange={v => pickItem(line.key, v)} placeholder={`Choose ${noun}…`}
+                                  searchPlaceholder={retail ? 'Search products' : 'Search materials and products'}
+                                  options={options.filter(o => o.value === line.item || !chosen.has(o.value))} />
                   </div>
                   <div>
                     <span className="pur-cell-label">Qty</span>
-                    <NumberInput aria-label="Quantity" value={line.qty} onChange={v => updateLine(line.key, { qty: v })} />
+                    <NumberInput aria-label={`Quantity, line ${idx + 1}`} value={line.qty} onChange={v => updateLine(line.key, { qty: v })} />
                   </div>
                   <div>
                     <span className="pur-cell-label">Unit cost (₦)</span>
-                    <NumberInput aria-label="Unit cost" placeholder="0" value={line.unit_cost} onChange={v => updateLine(line.key, { unit_cost: v })} />
+                    <NumberInput aria-label={`Unit cost, line ${idx + 1}`} placeholder="0" value={line.unit_cost} onChange={v => updateLine(line.key, { unit_cost: v })} />
                   </div>
                   <div className={`pur-line-amount${line.qty * line.unit_cost > 0 ? '' : ' is-empty'}`}>{fmt(line.qty * line.unit_cost)}</div>
                   <button type="button" className="pur-remove" onClick={() => removeLine(line.key)}
-                          disabled={lines.length === 1 && !line.material_id} aria-label="Remove this material" title="Remove">
+                          disabled={lines.length === 1 && !line.item} aria-label={`Remove line ${idx + 1}`} title="Remove">
                     <Trash2 size={15} />
                   </button>
                 </div>
               </div>
             ))}
           </div>
-          <button type="button" className="pur-add-line" onClick={addLine}><Plus size={15} /> Add another material</button>
+          <button type="button" className="pur-add-line" onClick={addLine}><Plus size={15} /> Add another {noun}</button>
 
           <div className="pur-total"><strong>Order value: {fmt(total)}</strong></div>
         </div>
         <div className="modal-footer">
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn-primary" disabled={createMut.pending || !canSubmit}>
-            {createMut.pending ? 'Placing…' : 'Place Order'}
+            {createMut.pending ? 'Placing…' : !supplierId ? 'Choose a supplier' : !validLines.length ? (retail ? 'Pick a product' : 'Pick an item') : 'Place Order'}
           </button>
         </div>
       </form>
@@ -1038,11 +1064,11 @@ function OrderMaterialsModal({ suppliers, materials, onClose, onDone }: {
 }
 
 // ---- Receive some or all of an order (migration 0029) ----
-interface ReceiveLine { line_id: string; material_id: string; label: string; remaining: number; unit_cost: number; qty: number; supplier_batch_no: string; expiry_date: string; }
-function ReceivePurchaseModal({ purchase, materialName, material, onClose, onDone }: {
+interface ReceiveLine { line_id: string; label: string; batches: boolean; isProduct: boolean; remaining: number; unit_cost: number; qty: number; supplier_batch_no: string; expiry_date: string; }
+function ReceivePurchaseModal({ purchase, itemName, item, onClose, onDone }: {
   purchase: PurchaseOrder;
-  materialName: (id: string) => string;
-  material: (id: string) => Material | undefined;
+  itemName: (i: ItemRef) => string;
+  item: (i: ItemRef) => Buyable | undefined;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -1056,7 +1082,7 @@ function ReceivePurchaseModal({ purchase, materialName, material, onClose, onDon
       setLines(poLines
         .filter(l => l.qty_received < l.qty_ordered)
         .map(l => ({
-          line_id: l.id, material_id: l.material_id, label: materialName(l.material_id),
+          line_id: l.id, label: itemName(l), batches: !!item(l)?.track_batches, isProduct: !!l.finished_good_id,
           remaining: l.qty_ordered - l.qty_received, unit_cost: l.unit_cost,
           qty: l.qty_ordered - l.qty_received, supplier_batch_no: '', expiry_date: '',
         })));
@@ -1109,11 +1135,11 @@ function ReceivePurchaseModal({ purchase, materialName, material, onClose, onDon
                 <NumberInput value={l.unit_cost} onChange={v => setLine(idx, 'unit_cost', v)} />
               </div>
             </div>
-            {material(l.material_id)?.track_batches && (
+            {l.batches && (
               <div className="pur-line-batch">
                 <label>
                   Supplier's batch no.
-                  <input value={l.supplier_batch_no} onChange={e => setLine(idx, 'supplier_batch_no', e.target.value)} placeholder="As printed on the bag or drum" />
+                  <input value={l.supplier_batch_no} onChange={e => setLine(idx, 'supplier_batch_no', e.target.value)} placeholder={l.isProduct ? 'As printed on the pack' : 'As printed on the bag or drum'} />
                 </label>
                 <label>
                   Expires on

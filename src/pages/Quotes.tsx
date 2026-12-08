@@ -13,6 +13,7 @@ import { whatsappLink, howToPayLines } from '../lib/whatsapp';
 import { Loading, ErrorState } from '../components/DataStates';
 import DataTable, { Column, RowAction } from '../components/DataTable';
 import Modal from '../components/Modal';
+import SearchSelect from '../components/SearchSelect';
 import ApprovalModal from '../components/ApprovalModal';
 import NumberInput from '../components/NumberInput';
 import BankAccountCard from '../components/BankAccountCard';
@@ -270,10 +271,9 @@ export default function Quotes() {
               <div className="grid-2">
                 <div className="form-group">
                   <label htmlFor="q-customer">Customer</label>
-                  <select id="q-customer" value={form.customerId} onChange={e => setForm(f => ({ ...f, customerId: e.target.value }))}>
-                    <option value="">Walk-in customer</option>
-                    {customers?.map(c => <option key={c.id} value={c.id}>{customerOption(c)}</option>)}
-                  </select>
+                  <SearchSelect id="q-customer" value={form.customerId} onChange={v => setForm(f => ({ ...f, customerId: v }))} noun="customer"
+                                emptyLabel="Walk-in customer" searchPlaceholder="Search name, company or phone"
+                                options={(customers ?? []).map(c => ({ value: c.id, label: customerOption(c), hint: c.phone }))} />
                 </div>
                 <div className="form-group">
                   <label htmlFor="q-valid">Valid until</label>

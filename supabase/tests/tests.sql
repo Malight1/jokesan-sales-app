@@ -4696,4 +4696,84 @@ begin
   update tenants set vat_enabled = v_vat where id = v_t;
 end $$;
 
+-- ---------- 67. products on purchase orders (0067) ----------
+do $$
+declare
+  v_store    uuid := '00000000-0000-0000-0000-000000000003';
+  v_soap     uuid := t_id('soap');
+  v_mat      uuid;
+  v_supplier uuid;
+  v_po       uuid;
+  v_branch   uuid;
+  v_fg_line  uuid;
+  v_mat_line uuid;
+  v_gr       uuid;
+  v_before   numeric;
+  v_bal      numeric;
+begin
+  insert into materials (tenant_id, name, unit, type_of_material, min_stock_level)
+  values (t_id('tenant'), 'PO Mixed Resin', 'kg', 'raw', 1) returning id into v_mat;
+  insert into suppliers (tenant_id, company_store) values (t_id('tenant'), 'Mixed Order Supplier') returning id into v_supplier;
+
+  perform t_as(v_store);
+  select public.create_purchase_order(v_supplier, jsonb_build_array(
+    jsonb_build_object('finished_good_id', v_soap, 'qty', 10, 'unit_cost', 55),
+    jsonb_build_object('material_id', v_mat, 'qty', 5, 'unit_cost', 200))) into v_po;
+  perform t_su();
+  select branch_id into v_branch from purchase_orders where id = v_po;
+  select id into v_fg_line from purchase_order_lines where purchase_order_id = v_po and finished_good_id = v_soap;
+  select id into v_mat_line from purchase_order_lines where purchase_order_id = v_po and material_id = v_mat;
+  v_before := t_stock(v_branch, v_soap);
+  select qty_balance into v_bal from finished_goods where id = v_soap;
+
+  perform t_rec('one order can carry a product and a material', v_fg_line is not null and v_mat_line is not null);
+  perform t_rec('ordering a product moves no stock and owes nothing',
+    t_stock(v_branch, v_soap) = v_before and (select total_amount = 0 from purchase_orders where id = v_po));
+
+  perform t_as(v_store);
+  select public.receive_purchase_order(v_po, jsonb_build_array(
+    jsonb_build_object('line_id', v_fg_line, 'qty', 4, 'expiry_date', (current_date + 200)::text, 'supplier_batch_no', 'SB-9'))) into v_gr;
+  perform t_su();
+  perform t_rec('receiving part of a product line puts it on the shelf at that branch',
+    t_stock(v_branch, v_soap) = v_before + 4, (t_stock(v_branch, v_soap) - v_before)::text);
+  perform t_rec('the product gets its own cost layer at the price paid, with the batch and expiry',
+    exists (select 1 from fg_batches fb join purchase_items pi on pi.fg_batch_id = fb.id
+             where pi.po_line_id = v_fg_line and fb.qty = 4 and fb.unit_cost = 55 and fb.branch_id = v_branch
+               and fb.expiry_date = current_date + 200 and fb.batch_no = 'SB-9' and pi.goods_receipt_id = v_gr));
+  perform t_rec('the product count and stock movement go up by what arrived',
+    (select qty_balance from finished_goods where id = v_soap) = v_bal + 4
+    and exists (select 1 from stock_movements where reference_id = v_gr and product_kind = 'finished_good'
+                 and product_id = v_soap and movement_type = 'PURCHASE' and quantity = 4));
+  perform t_rec('only what arrived is owed, and the order is partial',
+    (select status = 'partial' and total_amount = 220 and balance = 220 from purchase_orders where id = v_po));
+
+  perform t_as(v_store);
+  perform t_err('a product can''t be received in a bag or carton unit',
+    format('select public.receive_purchase_order(%L::uuid, %L::jsonb)', v_po,
+      jsonb_build_array(jsonb_build_object('line_id', v_fg_line, 'uom_id', gen_random_uuid(), 'uom_qty', 1, 'qty', 1))::text),
+    'own unit');
+  perform t_err('can''t receive more of a product than is still expected',
+    format('select public.receive_purchase_order(%L::uuid, %L::jsonb)', v_po,
+      jsonb_build_array(jsonb_build_object('line_id', v_fg_line, 'qty', 7))::text),
+    'still expected');
+  perform t_err('a line with both a product and a material is refused',
+    format('select public.create_purchase_order(%L::uuid, %L::jsonb)', v_supplier,
+      jsonb_build_array(jsonb_build_object('finished_good_id', v_soap, 'material_id', v_mat, 'qty', 1, 'unit_cost', 1))::text),
+    'not both');
+  select public.receive_purchase_order(v_po, jsonb_build_array(
+    jsonb_build_object('line_id', v_fg_line, 'qty', 6),
+    jsonb_build_object('line_id', v_mat_line, 'qty', 5))) into v_gr;
+  perform t_su();
+  perform t_rec('receiving the rest of both lines settles the order',
+    (select status = 'received' and total_amount = 1550 from purchase_orders where id = v_po)
+    and t_stock(v_branch, v_soap) = v_before + 10
+    and (select qty_balance from materials where id = v_mat) = 5);
+
+  perform t_as('00000000-0000-0000-0000-000000000001');
+  perform public.void_purchase(v_po);
+  perform t_su();
+  perform t_rec('voiding the received order takes the product back off the shelf',
+    t_stock(v_branch, v_soap) = v_before and (select qty_balance from finished_goods where id = v_soap) = v_bal);
+end $$;
+
 select name, pass, detail from t_results order by n;

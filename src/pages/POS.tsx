@@ -29,6 +29,7 @@ import OfflineBanner from '../components/OfflineBanner';
 import BarcodeScanner from '../components/BarcodeScanner';
 import NumberInput from '../components/NumberInput';
 import Modal from '../components/Modal';
+import SearchSelect from '../components/SearchSelect';
 import ApprovalModal from '../components/ApprovalModal';
 import TransferWaitModal from '../components/TransferWaitModal';
 import PaymentHelp from '../components/PaymentHelp';
@@ -1073,12 +1074,13 @@ export default function POS() {
                       </div>
                     </div>
                   ) : (
-                  <select id="pos-customer" className={`co-select${needsCustomer ? ' is-needed' : ''}`}
-                          value={customerId} onChange={e => setCustomerId(e.target.value)}
-                          aria-describedby={needsCustomer ? 'pos-customer-help' : undefined}>
-                    <option value="">Walk-in customer</option>
-                    {custQ.data?.map(c => <option key={c.id} value={c.id}>{customerLabel(c)}</option>)}
-                  </select>
+                  <SearchSelect id="pos-customer" className={needsCustomer ? 'is-needed' : undefined}
+                                value={customerId} onChange={setCustomerId} noun="customer"
+                                emptyLabel="Walk-in customer" searchPlaceholder="Search name, company or phone"
+                                aria-describedby={needsCustomer ? 'pos-customer-help' : undefined}
+                                options={(custQ.data ?? []).map(c => ({ value: c.id, label: customerLabel(c), hint: c.phone }))}
+                                createLabel={q => q ? `+ Add “${q}” as a new customer` : '+ New customer'}
+                                onCreate={q => { const isPhone = /^[\d\s+-]{5,}$/.test(q); setNewCust({ name: isPhone ? '' : q, phone: isPhone ? q : '', fields: {} }); }} />
                   )}
                   {needsCustomer && (
                     <p id="pos-customer-help" className="co-help is-warn">

@@ -30,6 +30,7 @@ import ReturnApprovalModal from '../components/ReturnApprovalModal';
 import CustomFieldsSection from '../components/CustomFieldsSection';
 import './Sales.scss';
 import Modal from '../components/Modal';
+import SearchSelect from '../components/SearchSelect';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const NEEDS_APPROVAL = /manager'?s? pin/i;
@@ -96,6 +97,7 @@ export default function Sales() {
   const [payFor, setPayFor] = useState<SalesOrder | null>(null);
   const [payAmount, setPayAmount] = useState(0);
   const [payType, setPayType] = useState('');
+  const [payRef, setPayRef] = useState('');
   const [returnFor, setReturnFor] = useState<SalesOrder | null>(null);
   const [deliverFor, setDeliverFor] = useState<SalesOrder | null>(null);
   const spendCreditMut = useMutation(storeCredit.spend);
@@ -219,6 +221,7 @@ export default function Sales() {
     setPayFor(so);
     setPayAmount(so.balance);
     setPayType(moneyTypes[0]?.id ?? '');
+    setPayRef('');
   };
 
   const submitPayment = async () => {
@@ -228,14 +231,15 @@ export default function Sales() {
     // the server's checks (no overpaying, no voided sales) on reconnect.
     const queueIt = () => {
       enqueuePayment(
-        { saleId: payFor.id, amount: Number(payAmount), paymentTypeId: payType || null },
+        { saleId: payFor.id, amount: Number(payAmount), paymentTypeId: payType || null, reference: payRef.trim() || undefined },
         `Payment ${fmt(Number(payAmount))} — ${customerName(payFor.customer_id)} (${invoiceNo(payFor)})`,
       );
       toast.info('Offline — payment saved on this device and will sync automatically.');
       setPayFor(null);
     };
     if (!navigator.onLine) { queueIt(); return; }
-    const ok = await payMut.mutate(payFor.id, Number(payAmount), payType || null);
+    if (payAmount > payFor.balance + 0.005) { toast.error(`That's more than the ${fmt(payFor.balance)} still owed.`); return; }
+    const ok = await payMut.mutate(payFor.id, Number(payAmount), payType || null, payRef.trim() || undefined);
     if (ok !== null) {
       toast.success('Payment recorded.');
       setPayFor(null);
@@ -442,11 +446,10 @@ export default function Sales() {
                            onChange={e => setForm(f => ({ ...f, date: e.target.value }))} required />
                   </div>
                   <div className="form-group">
-                    <label>Customer</label>
-                    <select value={form.customerId} onChange={e => setCustomer(e.target.value)}>
-                      <option value="">Walk-in / none</option>
-                      {customers?.map(c => <option key={c.id} value={c.id}>{customerOption(c)}</option>)}
-                    </select>
+                    <label htmlFor="ns-customer">Customer</label>
+                    <SearchSelect id="ns-customer" value={form.customerId} onChange={setCustomer} noun="customer"
+                                  emptyLabel="Walk-in / none" searchPlaceholder="Search name, company or phone"
+                                  options={(customers ?? []).map(c => ({ value: c.id, label: customerOption(c), hint: c.phone }))} />
                   </div>
                 </div>
 
@@ -607,16 +610,25 @@ export default function Sales() {
                 );
               })()}
               <div className="form-group">
-                <label>Amount (₦)</label>
-                <NumberInput value={payAmount} onChange={setPayAmount} />
+                <label htmlFor="sp-amount">Amount (₦)</label>
+                <NumberInput id="sp-amount" value={payAmount} max={payFor.balance} onChange={setPayAmount} />
               </div>
-              <div className="form-group">
-                <label>Payment Type</label>
-                <select value={payType} onChange={e => setPayType(e.target.value)}>
-                  <option value="">Choose a payment method</option>
-                  {moneyTypes.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+              <div className="grid-2">
+                <div className="form-group">
+                  <label htmlFor="sp-type">Paid by</label>
+                  <select id="sp-type" value={payType} onChange={e => setPayType(e.target.value)}>
+                    <option value="">Not stated</option>
+                    {moneyTypes.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label htmlFor="sp-ref">Reference (optional)</label>
+                  <input id="sp-ref" value={payRef} onChange={e => setPayRef(e.target.value)} placeholder="Transfer ref, teller no." />
+                </div>
               </div>
+              {payAmount > 0 && payAmount < payFor.balance && (
+                <p className="text-muted" style={{ fontSize: '0.82rem', margin: 0 }}>{fmt(payFor.balance - payAmount)} will still be owed after this.</p>
+              )}
             </div>
             <div className="modal-footer">
               <button type="button" className="btn-secondary" onClick={() => setPayFor(null)}>Cancel</button>
