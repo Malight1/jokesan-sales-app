@@ -73,3 +73,37 @@
   strong { font-size: $font-size-xl; color: $primary; font-variant-numeric: tabular-nums; }
 }
 .bs-foot { color: $gray-500; font-size: 0.8rem; margin: 0.75rem 0 0; line-height: 1.55; max-width: 80ch; }
+
+// Sales tab: how the sales in this period were paid. Each method is a
+// button that filters the table below to the sales paid that way.
+.pm-strip { margin-bottom: 1.5rem; }
+.pm-head {
+  display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem 1rem; margin-bottom: 0.75rem;
+  h3 { margin: 0; font-size: 1rem; }
+  p { margin: 0; color: $gray-500; font-size: $font-size-sm; max-width: 60ch; }
+}
+.pm-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.5rem; }
+.pm-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem;
+  min-height: 44px; padding: 0.7rem 0.85rem; text-align: left; cursor: pointer;
+  background: #fff; border: 1px solid $gray-200; border-radius: 10px; font: inherit; color: inherit;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+  .pm-name { font-size: $font-size-xs; font-weight: 600; color: $gray-600; text-transform: none; }
+  strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; color: $gray-800; }
+  small { font-size: $font-size-xs; color: $gray-500; }
+  &:hover { border-color: $primary-100; background: $primary-light; }
+  &:active { transform: scale(0.98); }
+  &:focus-visible { outline: 2px solid $primary; outline-offset: 2px; }
+  &[aria-pressed='true'] {
+    border-color: $primary; background: $primary-light; box-shadow: inset 0 0 0 1px $primary;
+    .pm-name { color: $primary-dark; }
+  }
+  &.is-owed strong { color: $danger; }
+}
+.pm-skel {
+  height: 74px; border-radius: 10px;
+  background: linear-gradient(90deg, $gray-100 0%, #f8fafc 50%, $gray-100 100%); background-size: 200% 100%;
+  animation: pm-shimmer 1.2s linear infinite;
+}
+@keyframes pm-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .pm-skel { animation: none; } .pm-item { transition: none; } }

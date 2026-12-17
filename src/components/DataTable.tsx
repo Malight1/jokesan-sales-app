@@ -51,6 +51,15 @@ interface Props<T> {
   pageSize?: number;
   emptyMessage?: string;
   toolbarExtra?: React.ReactNode;
+  // Clicking a row (anywhere but its buttons and links) opens it. The row
+  // is keyboard-reachable too, and rowLabel names it for screen readers.
+  onRowClick?: (row: T) => void;
+  rowLabel?: (row: T) => string;
+  // Shown above the search bar: quick views such as "Low stock".
+  views?: React.ReactNode;
+  // Phones: one compact line per row (name left, key figure right) instead
+  // of the table's stacked label/value card. Tapping it opens the row.
+  mobileRow?: (row: T) => React.ReactNode;
 }
 
 const val = <T,>(col: Column<T>, row: T): any => (col.value ? col.value(row) : (row as any)[col.key]);
@@ -58,7 +67,7 @@ const val = <T,>(col: Column<T>, row: T): any => (col.value ? col.value(row) : (
 export default function DataTable<T>({
   columns, rows, getRowKey, loading, error, onRetry,
   searchKeys, searchPlaceholder = 'Search…', rowActions, exportName, exportTitle, exportSubtitle, exportBusiness,
-  pageSize = 15, emptyMessage = 'Nothing here yet.', toolbarExtra,
+  pageSize = 15, emptyMessage = 'Nothing here yet.', toolbarExtra, onRowClick, rowLabel, views, mobileRow,
 }: Props<T>) {
   const { tenant } = useAuth();
   const [search, setSearch] = useState('');
@@ -178,6 +187,7 @@ export default function DataTable<T>({
 
   return (
     <div className="data-table">
+      {views}
       <div className="dt-toolbar">
         {searchKeys?.length ? (
           <div className="dt-search">
@@ -208,7 +218,7 @@ export default function DataTable<T>({
         <Empty message={search ? 'No matches for your search.' : emptyMessage} />
       ) : (
         <>
-          <div className="table-wrapper">
+          <div className={`table-wrapper${mobileRow ? ' has-mlist' : ''}`}>
             <table>
               <thead>
                 <tr>
@@ -227,7 +237,17 @@ export default function DataTable<T>({
               </thead>
               <tbody>
                 {pageRows.map(row => (
-                  <tr key={getRowKey(row)}>
+                  <tr key={getRowKey(row)}
+                      className={onRowClick ? 'is-clickable' : undefined}
+                      tabIndex={onRowClick ? 0 : undefined}
+                      aria-label={onRowClick && rowLabel ? rowLabel(row) : undefined}
+                      onClick={onRowClick ? e => {
+                        if ((e.target as HTMLElement).closest('button, a, input, select, label')) return;
+                        onRowClick(row);
+                      } : undefined}
+                      onKeyDown={onRowClick ? e => {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onRowClick(row); }
+                      } : undefined}>
                     {columns.map(col => (
                       <td key={col.key} data-label={col.header} className={col.align ? 'align-' + col.align : ''}>
                         {col.render ? col.render(row) : String(val(col, row) ?? '—')}
@@ -255,6 +275,18 @@ export default function DataTable<T>({
               </tbody>
             </table>
           </div>
+          {mobileRow && (
+            <ul className="dt-mlist">
+              {pageRows.map(row => (
+                <li key={getRowKey(row)}>
+                  {onRowClick
+                    ? <button type="button" className="dt-mrow" onClick={() => onRowClick(row)}
+                              aria-label={rowLabel ? rowLabel(row) : undefined}>{mobileRow(row)}</button>
+                    : <div className="dt-mrow">{mobileRow(row)}</div>}
+                </li>
+              ))}
+            </ul>
+          )}
 
           {activeMenu && rowActions && (() => {
             const row = pageRows.find(r => getRowKey(r) === activeMenu.key);

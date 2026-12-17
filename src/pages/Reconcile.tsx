@@ -35,7 +35,7 @@ export default function Reconcile() {
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   if (!hasFeature(tenant, 'accounting')) return (
-    <PlanLock feature="accounting" title="Checking bank statements">
+    <PlanLock feature="accounting" title="Checking bank statements" preview="bank">
       <p>Upload a statement from your bank or Moniepoint app and ProfixBook matches every line to what you recorded, so lost payments and charges nobody wrote down show up straight away.</p>
     </PlanLock>
   );

@@ -17,6 +17,9 @@ import CustomFieldsSection from '../components/CustomFieldsSection';
 import { printBarcodeLabels, generateBarcode } from '../lib/barcodeLabels';
 import { hasFeature, planFor } from '../lib/features';
 import Modal from '../components/Modal';
+import StockViews, { StockQty } from '../components/StockViews';
+import ItemCard from '../components/ItemCard';
+import { pluralUnit } from '../lib/units';
 
 // Opening stock is no longer typed into the item itself. It goes through
 // Adjust Stock (migration 0020) so it lands at a branch with a cost — stock
@@ -53,6 +56,8 @@ export default function Inventory() {
   const [deleteRow, setDeleteRow] = useState<Material | null>(null);
   const [adjustRow, setAdjustRow] = useState<Material | null>(null);
   const [filter, setFilter] = useState('All');
+  const [view, setView] = useState('all');
+  const [viewRow, setViewRow] = useState<Material | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [showScanner, setShowScanner] = useState(false);
 
@@ -150,10 +155,17 @@ export default function Inventory() {
     }
   };
 
-  const stockClass = (m: Material) => qtyHere(m) <= 0 ? 'badge-danger' : qtyHere(m) <= m.min_stock_level ? 'badge-warning' : 'badge-success';
-  const stockLabel = (m: Material) => qtyHere(m) <= 0 ? 'Out of stock' : qtyHere(m) <= m.min_stock_level ? 'Low stock' : 'In stock';
-
-  const filtered = (rows ?? []).filter(m => filter === 'All' || m.type_of_material === filter);
+  const byType = (rows ?? []).filter(m => filter === 'All' || m.type_of_material === filter);
+  const isOut = (m: Material) => qtyHere(m) <= 0;
+  const isLow = (m: Material) => qtyHere(m) > 0 && qtyHere(m) <= m.min_stock_level;
+  const VIEWS = [
+    { key: 'all', label: 'All materials', count: byType.length, test: (_: Material) => true },
+    { key: 'low', label: 'Low stock', count: byType.filter(isLow).length, tone: 'warn' as const, test: isLow },
+    { key: 'out', label: 'Out of stock', count: byType.filter(isOut).length, tone: 'danger' as const, test: isOut },
+  ];
+  const activeView = VIEWS.find(v => v.key === view) ?? VIEWS[0];
+  const filtered = byType.filter(activeView.test);
+  const totalCost = (rows ?? []).reduce((t, m) => t + (costAt.get(m.id) ?? 0), 0);
 
   const printLabels = async () => {
     const withCodes = filtered.filter(m => m.barcode);
@@ -165,27 +177,24 @@ export default function Inventory() {
     }
   };
 
-  const qtyColumns: Column<Material>[] = manyBranches
-    ? [
-        { key: 'here', header: `At ${myBranchName}`, align: 'right', value: m => qtyHere(m), render: m => <strong>{qtyHere(m).toLocaleString()}</strong> },
-        { key: 'qty_balance', header: 'All branches', align: 'right', value: m => m.qty_balance, render: m => m.qty_balance.toLocaleString() },
-      ]
-    : [
-        { key: 'here', header: 'Qty Balance', align: 'right', value: m => qtyHere(m), render: m => <strong>{qtyHere(m).toLocaleString()}</strong> },
-      ];
-
   const columns: Column<Material>[] = [
     { key: 'name', header: 'Material', value: m => m.name,
-      render: m => <><strong>{m.name}</strong>{m.barcode && <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{m.barcode}</div>}</> },
-    { key: 'type_of_material', header: 'Type', value: m => m.type_of_material },
-    { key: 'unit', header: 'Unit', value: m => m.unit ?? '—' },
-    ...qtyColumns,
-    { key: 'min_stock_level', header: 'Min Level', align: 'right', value: m => m.min_stock_level, render: m => m.min_stock_level.toLocaleString() },
-    // Real money for accounts/admin only (migration 0048) — sales can't
-    // reach this page, but inventory can, and isn't accounts.
-    ...(showCost ? [{ key: 'cost_value', header: 'Value at Cost', align: 'right' as const,
+      render: m => (
+        <span className="item-cell">
+          <strong>{m.name}</strong>
+          <small>{[m.type_of_material, m.barcode].filter(Boolean).join(' · ')}</small>
+        </span>
+      ) },
+    { key: 'here', header: manyBranches ? `At ${myBranchName}` : 'In stock', align: 'right', value: m => qtyHere(m),
+      render: m => <StockQty qty={qtyHere(m)} min={m.min_stock_level} unit={pluralUnit(m.unit ?? '', qtyHere(m))} /> },
+    ...(manyBranches ? [{ key: 'qty_balance', header: 'All branches', align: 'right' as const, value: (m: Material) => m.qty_balance,
+        render: (m: Material) => m.qty_balance.toLocaleString() }] : []),
+    { key: 'min_stock_level', header: 'Warns at', align: 'right', value: m => m.min_stock_level,
+      render: m => <span className="text-muted">{m.min_stock_level.toLocaleString()}</span> },
+    // Real money for accounts/admin only (migration 0048): inventory staff
+    // can reach this page but don't see cost.
+    ...(showCost ? [{ key: 'cost_value', header: 'Value at cost', align: 'right' as const,
         value: (m: Material) => costAt.get(m.id), render: (m: Material) => fmt(costAt.get(m.id)) }] : []),
-    { key: 'status', header: 'Status', value: m => stockLabel(m), render: m => <span className={stockClass(m)}>{stockLabel(m)}</span> },
   ];
 
   const rowActions: RowAction<Material>[] = [
@@ -202,7 +211,7 @@ export default function Inventory() {
       <div className="page-header">
         <div className="page-title">
           <h1>Raw Materials</h1>
-          <p>{rows ? `${rows.length} items tracked${manyBranches ? ` · showing ${myBranchName}` : ''}` : ' '}</p>
+          <p>{rows ? `${rows.length.toLocaleString()} material${rows.length === 1 ? '' : 's'}${showCost ? ` · ${fmt(Math.round(totalCost))} in stock at cost` : ''}${manyBranches ? ` · showing ${myBranchName}` : ''}` : ' '}</p>
         </div>
         <button className="btn-primary" onClick={openCreate}><Plus size={16} /> Add Material</button>
       </div>
@@ -211,10 +220,10 @@ export default function Inventory() {
       {error && <ErrorState message={error} onRetry={refetch} />}
 
       {!loading && !error && rows && rows.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1rem' }}>
-          <Package size={28} color="#2563eb" style={{ marginBottom: '0.5rem' }} />
-          <h3 style={{ marginBottom: '0.35rem' }}>No raw materials yet</h3>
-          <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '1rem' }}>
+        <div className="card empty-card">
+          <Package size={28} aria-hidden="true" />
+          <h3>No raw materials yet</h3>
+          <p>
             Add the materials you buy and use in production. You can also bring them in from a
             spreadsheet on the Import Data page.
           </p>
@@ -226,6 +235,19 @@ export default function Inventory() {
         <DataTable
           columns={columns}
           rows={filtered}
+          views={<StockViews views={VIEWS} value={activeView.key} onChange={setView} label="Show materials" />}
+          onRowClick={setViewRow}
+          rowLabel={m => `Open ${m.name}`}
+          mobileRow={m => (
+            <>
+              <span className="dt-m-main"><strong>{m.name}</strong><small>{m.type_of_material}</small></span>
+              <span className="dt-m-side">
+                <StockQty qty={qtyHere(m)} min={m.min_stock_level} unit={pluralUnit(m.unit ?? '', qtyHere(m))} />
+                <small>warns at {m.min_stock_level.toLocaleString()}</small>
+              </span>
+            </>
+          )}
+          emptyMessage={activeView.key === 'low' ? 'Nothing is running low.' : activeView.key === 'out' ? 'Nothing is out of stock.' : 'Nothing here.'}
           getRowKey={m => m.id}
           searchKeys={[m => m.name, m => m.type_of_material, m => m.barcode ?? '']}
           searchPlaceholder="Search by name or scan a barcode…"
@@ -234,17 +256,38 @@ export default function Inventory() {
           rowActions={rowActions}
           toolbarExtra={
             <>
-              <select value={filter} onChange={e => setFilter(e.target.value)}
-                style={{ padding: '0.45rem 0.6rem', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: '0.875rem' }}>
-                <option value="All">All Types</option>
-                <option value="Raw Material">Raw Material</option>
-                <option value="Packaging Material">Packaging Material</option>
+              <select className="dt-select" value={filter} onChange={e => setFilter(e.target.value)} aria-label="Type of material">
+                <option value="All">All types</option>
+                <option value="Raw Material">Raw materials</option>
+                <option value="Packaging Material">Packaging</option>
               </select>
               <button className="btn-secondary btn-sm" onClick={printLabels}><Printer size={14} /> Print Labels</button>
             </>
           }
         />
       )}
+
+      {viewRow && (() => {
+        const m = (rows ?? []).find(x => x.id === viewRow.id) ?? viewRow;
+        const close = () => setViewRow(null);
+        const after = (fn: () => void) => () => { close(); fn(); };
+        return (
+          <ItemCard
+            kind="material" id={m.id} name={m.name}
+            sub={[m.type_of_material, m.barcode, m.unit ? `Measured in ${m.unit}` : ''].filter(Boolean).join(' · ')}
+            qty={qtyHere(m)} min={m.min_stock_level} unit={m.unit ?? ''}
+            stats={showCost ? [{ label: 'Value at cost', value: fmt(costAt.get(m.id) ?? 0) }] : []}
+            branches={manyBranches ? activeBranches.map(b => ({ name: b.name, qty: qtyAt(m.id)(b.id) })) : undefined}
+            onClose={close}
+            actions={[
+              { icon: <Trash2 size={15} />, label: 'Delete', danger: true, onClick: after(() => setDeleteRow(m)) },
+              ...(m.barcode ? [{ icon: <Printer size={15} />, label: 'Print label', onClick: () => { printBarcodeLabels([{ name: m.name, barcode: m.barcode! }], m.name).catch(() => toast.error('Could not build the label.')); } }] : []),
+              { icon: <Pencil size={15} />, label: 'Edit', onClick: after(() => openEdit(m)) },
+              { icon: <SlidersHorizontal size={15} />, label: 'Adjust stock', primary: true, onClick: after(() => setAdjustRow(m)) },
+            ]}
+          />
+        );
+      })()}
 
       {showModal && (
         <Modal onClose={() => setShowModal(false)}>
@@ -262,9 +305,9 @@ export default function Inventory() {
                 </div>
                 <div className="form-group">
                   <label htmlFor="mat-barcode">Barcode (optional)</label>
-                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <div className="input-with-tools">
                     <input id="mat-barcode" value={form.barcode} onChange={e => setForm(f => ({ ...f, barcode: e.target.value }))} onKeyDown={barcodeKeyDown}
-                           placeholder="Scan the pack, type it, or generate one" style={{ flex: '1 1 12rem', minWidth: 0 }} />
+                           placeholder="Scan the pack, type it, or generate one" />
                     <button type="button" className="btn-secondary btn-sm" onClick={() => setShowScanner(true)} title="Scan with camera"><ScanLine size={14} /> Scan</button>
                     <button type="button" className="btn-secondary btn-sm" onClick={() => setForm(f => ({ ...f, barcode: generateBarcode() }))} title="Generate a code"><Wand2 size={14} /> Generate</button>
                   </div>
@@ -289,8 +332,8 @@ export default function Inventory() {
                     <div className="form-group">
                       <label>In stock{manyBranches ? ` at ${myBranchName}` : ''}</label>
                       <input value={`${qtyHere(editRow).toLocaleString()} ${editRow.unit ?? ''}`} disabled />
-                      <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>
-                        To change stock, use <strong>Adjust stock</strong> on the list. It records why and what it cost.
+                      <small className="form-hint">
+                        To change stock, open the material and use <strong>Adjust stock</strong>. It records why and what it cost.
                       </small>
                     </div>
                   ) : (
@@ -299,32 +342,34 @@ export default function Inventory() {
                       <NumberInput id="mat-open" value={form.openingQty} placeholder="0" onChange={v => setForm(f => ({ ...f, openingQty: v }))} />
                     </div>
                   )}
-                  <div className="form-group"><label htmlFor="mat-min">Min Stock Level (alert)</label><NumberInput id="mat-min" value={form.min_stock_level} onChange={v => setForm(f => ({ ...f, min_stock_level: v }))} /></div>
+                  <div className="form-group"><label htmlFor="mat-min">Warn me when stock is at or below</label><NumberInput id="mat-min" value={form.min_stock_level} onChange={v => setForm(f => ({ ...f, min_stock_level: v }))} /></div>
                 </div>
                 {!editRow && form.openingQty > 0 && (
                   <div className="form-group">
                     <label htmlFor="mat-cost">Cost per unit of that opening stock (₦)</label>
                     <NumberInput id="mat-cost" value={form.openingCost} placeholder="0" onChange={v => setForm(f => ({ ...f, openingCost: v }))} />
-                    <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>
+                    <small className="form-hint">
                       What you paid for each unit. Production costs are worked out from this.
                     </small>
                   </div>
                 )}
 
-                <hr className="divider" />
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '0.85rem', cursor: tracking || form.track_batches ? 'pointer' : 'not-allowed' }}>
-                  <input type="checkbox" style={{ width: 'auto', marginTop: 3 }} checked={form.track_batches}
+                <details className="form-more" open={form.track_batches}>
+                <summary>Batch numbers and expiry</summary>
+                <label className={`form-check${tracking || form.track_batches ? '' : ' is-disabled'}`}>
+                  <input type="checkbox" checked={form.track_batches}
                          disabled={!tracking && !form.track_batches}
                          onChange={e => setForm(f => ({ ...f, track_batches: e.target.checked }))} />
                   <span>
                     Track supplier batch numbers and expiry
-                    <small style={{ display: 'block', color: '#94a3b8', fontSize: '0.72rem' }}>
+                    <small className="form-hint">
                       {tracking
                         ? 'Purchases of this material ask for a batch number and expiry date, and production uses the earliest-expiry batch first.'
                         : `Batch and expiry tracking is on the ${planFor('batch_tracking')} plan and above.`}
                     </small>
                   </span>
                 </label>
+                </details>
 
                 {editRow && <ProductUnitsSection productKind="material" productId={editRow.id} baseUnitLabel={form.unit} />}
                 <CustomFieldsSection defs={customFieldDefsData} values={form.custom_fields}

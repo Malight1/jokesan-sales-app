@@ -82,7 +82,7 @@
   display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap;
   margin-top: 0.4rem; padding-top: 0.75rem; border-top: 1px solid $gray-100;
 }
-.mb-wa { text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem; }
+.mb-print { text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem; }
 
 .mb-skel {
   .sk { background: linear-gradient(90deg, $gray-100 25%, $gray-50 37%, $gray-100 63%); background-size: 400% 100%; animation: mb-shimmer 1.3s ease infinite; border-radius: $radius; }

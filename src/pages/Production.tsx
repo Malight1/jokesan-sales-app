@@ -14,6 +14,7 @@ import NumberInput from '../components/NumberInput';
 import Modal from '../components/Modal';
 import { printBarcodeLabels } from '../lib/barcodeLabels';
 import { addDays, labelMonth, longDate } from '../lib/batches';
+import { prettyDate } from '../lib/invoice';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().split('T')[0];
@@ -154,7 +155,7 @@ export default function Production() {
   };
 
   const columns: Column<ProductionRun>[] = [
-    { key: 'production_date', header: 'Date', value: p => p.production_date },
+    { key: 'production_date', header: 'Date', value: p => p.production_date, render: (r: any) => <span className="nowrap">{prettyDate(r.production_date)}</span> },
     { key: 'product', header: 'Product', value: p => productName(p.finished_good_id),
       render: p => <strong style={p.voided ? { textDecoration: 'line-through', color: '#94a3b8' } : undefined}>{productName(p.finished_good_id)}{p.voided ? ' (voided)' : ''}</strong> },
     { key: 'batch_no', header: 'Batch', value: p => p.batch_no ?? '', render: p => p.batch_no ?? <span style={{ color: '#94a3b8' }}>—</span> },

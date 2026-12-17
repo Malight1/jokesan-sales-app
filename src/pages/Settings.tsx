@@ -13,7 +13,7 @@ import {
 } from '../lib/api';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
-import { hasFeature, planFor, effectivePlan } from '../lib/features';
+import { hasFeature, planFor, effectivePlan, FEATURE_NAME, Feature } from '../lib/features';
 import { Loading, ErrorState, Empty } from '../components/DataStates';
 import ConfirmDialog from '../components/ConfirmDialog';
 import NumberInput from '../components/NumberInput';
@@ -312,6 +312,15 @@ function BillingTab() {
   const [period, setPeriod] = useState<BillingInterval>('monthly');
   const mine = useQuery<MyBilling>(() => billing.mine(), [tenant?.plan, tenant?.plan_expires_at]);
   useEffect(() => { loadPaystack().catch(() => {}); }, []);
+  // Arrived from a locked tool: point at the plan that opens it.
+  const [billParams] = useSearchParams();
+  const wantPlan = billParams.get('plan');
+  const wantFor = FEATURE_NAME[billParams.get('for') as Feature] ?? null;
+  useEffect(() => {
+    if (!wantPlan) return;
+    const t = window.setTimeout(() => document.getElementById(`plan-card-${wantPlan}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250);
+    return () => window.clearTimeout(t);
+  }, [wantPlan]);
 
   const pubKey = process.env.REACT_APP_PAYSTACK_PUBLIC_KEY;
   const testMode = !!pubKey?.startsWith('pk_test');
@@ -417,7 +426,8 @@ function BillingTab() {
           const m = monthly(p.id, p.price);
           const amount = charge(m);
           return (
-            <div key={p.id} className="card" style={{ display: 'flex', flexDirection: 'column', border: active ? '2px solid #2563eb' : undefined }}>
+            <div key={p.id} id={`plan-card-${p.id}`} className={`card${wantPlan === p.id && !active ? ' plan-card-wanted' : ''}`} style={{ display: 'flex', flexDirection: 'column', border: active ? '2px solid #2563eb' : undefined }}>
+              {wantPlan === p.id && !active && wantFor && <span className="plan-card-opens">Opens {wantFor}</span>}
               <h3 style={{ marginBottom: '0.15rem' }}>{p.name}{active && <span className="badge-primary" style={{ marginLeft: 8, fontSize: '0.7rem' }}>Your plan</span>}</h3>
               <p style={{ color: '#94a3b8', fontSize: '0.8rem', marginBottom: '0.5rem' }}>{p.blurb}</p>
               <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#0f172a' }}>
@@ -1146,11 +1156,11 @@ function BusinessTab() {
             <div className="grid-2">
               <div className="form-group">
                 <label>New Password</label>
-                <input type="password" value={pw} onChange={e => setPw(e.target.value)} minLength={8} required />
+                <input type="password" autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} minLength={8} required />
               </div>
               <div className="form-group">
                 <label>Confirm Password</label>
-                <input type="password" value={pw2} onChange={e => setPw2(e.target.value)} minLength={8} required />
+                <input type="password" autoComplete="new-password" value={pw2} onChange={e => setPw2(e.target.value)} minLength={8} required />
               </div>
             </div>
             <button className="btn-primary" type="submit" disabled={savePw.pending}>

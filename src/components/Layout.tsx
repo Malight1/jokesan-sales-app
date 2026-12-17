@@ -21,6 +21,8 @@ import ConfirmDialog from './ConfirmDialog';
 import BrandMark from './BrandMark';
 import { HelpButton, PageTour } from './help/HelpCenter';
 import { isRetail, label } from '../retail';
+import { lockFor, ROUTE_FEATURE, effectivePlan, planLevel, newOnPlan } from '../lib/features';
+import PlanTag from './PlanTag';
 import '../styles/layout.scss';
 
 const navItems = [
@@ -159,6 +161,21 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // A tenant-less platform admin (profile is null) has no branch to ask
   // about at all — stock.levels() is simply skipped for that account.
   const seeAll = role === 'admin' || role === 'accounts';
+
+  // When the plan goes up, say what just opened. The last plan seen is kept
+  // per business, so a fresh sign-in or a new trial doesn't toast.
+  const planNow = tenant ? effectivePlan(tenant) : null;
+  useEffect(() => {
+    if (!tenant || !planNow || role !== 'admin') return;
+    const key = `pfb-plan-seen:${tenant.id}`;
+    const before = localStorage.getItem(key);
+    localStorage.setItem(key, planNow);
+    if (!before || before === planNow || planLevel(planNow) <= planLevel(before) || planNow === 'trial') return;
+    const opened = newOnPlan(before, planNow);
+    const name = planNow.charAt(0).toUpperCase() + planNow.slice(1);
+    const list = opened.length > 3 ? `${opened.slice(0, 3).join(', ')} and more` : opened.join(', ');
+    toast.success(opened.length ? `${name} is on. ${list} ${opened.length === 1 ? 'is' : 'are'} open now.` : `${name} is on.`);
+  }, [tenant?.id, planNow, role]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data: levels } = useQuery<StockLevel[]>(
     () => (profile ? stock.levels(seeAll ? null : myBranchId) : Promise.resolve([])), [profile, seeAll, myBranchId]);
   const { online, pendingCount, failedCount, queue } = useOnlineSync();
@@ -284,6 +301,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       section: retail && sec.section === 'Production' ? 'Stock' : sec.section,
       items: sec.items
         .filter(it => canAccess(role, it.to) && (multi || !MULTI_BRANCH_ONLY.has(it.to)) && !(retail && MANUFACTURING_ONLY.has(it.to)))
+        // Staff can't upgrade, so tools outside the plan are just noise for them.
+        .filter(it => role === 'admin' || !ROUTE_FEATURE[it.to] || !lockFor(tenant, ROUTE_FEATURE[it.to]))
         .map(it => it.to === '/finished-goods' ? { ...it, label: label(retail, it.label, 'Products') } : it),
     }))
     .filter(sec => sec.items.length > 0);
@@ -394,15 +413,18 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           {visibleSections.map(({ section, items }) => (
             <div className="nav-section" key={section}>
               <div className="nav-label">{section}</div>
-              {items.map(({ to, label, icon: Icon }) => (
+              {items.map(({ to, label, icon: Icon }) => {
+                const lock = ROUTE_FEATURE[to] ? lockFor(tenant, ROUTE_FEATURE[to]) : null;
+                return (
                 <NavLink
                   key={to}
                   to={to}
                   end={to === '/' || to === '/platform'}
-                  className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+                  className={({ isActive }) => `nav-item${isActive ? ' active' : ''}${lock ? ' is-locked' : ''}`}
                 >
                   <Icon size={16} />
-                  {label}
+                  <span className="nav-item-text">{label}</span>
+                  {lock && <PlanTag lock={lock} tone="dark" />}
                   {to === '/stock-alerts' && alertCount > 0 && (
                     <span className="nav-badge">{alertCount}</span>
                   )}
@@ -413,7 +435,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                     <span className="nav-badge" aria-label={`${adminWaiting} waiting on a reply`}>{adminWaiting}</span>
                   )}
                 </NavLink>
-              ))}
+                );
+              })}
             </div>
           ))}
         </nav>
@@ -656,7 +679,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <PageTour />
       </div>
 
-      <CommandPalette role={role} retail={retail} pages={palettePages} open={paletteOpen && !inAdminMode} onClose={() => setPaletteOpen(false)} />
+      <CommandPalette role={role} retail={retail} pages={palettePages} tenant={tenant} open={paletteOpen && !inAdminMode} onClose={() => setPaletteOpen(false)} />
       {showSync && <PendingSyncPanel queue={queue} online={online} onClose={() => setShowSync(false)} />}
 
       {confirmSignOut && (

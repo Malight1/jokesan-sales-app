@@ -51,7 +51,7 @@ export default function ApprovalModal({ onApprove, onCancel, pending, error }: {
             </div>
             <div className="form-group">
               <label>Manager PIN</label>
-              <input type="password" inputMode="numeric" autoFocus maxLength={6} value={pin}
+              <input type="password" inputMode="numeric" autoComplete="off" data-1p-ignore data-lpignore="true" autoFocus maxLength={6} value={pin}
                      onChange={e => setPin(e.target.value.replace(/\D/g, ''))}
                      onKeyDown={e => { if (e.key === 'Enter' && canSubmit) onApprove(managerId, pin); }} />
             </div>

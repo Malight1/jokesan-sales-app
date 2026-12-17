@@ -71,11 +71,11 @@ export default function AcceptInvite() {
         <form onSubmit={submit}>
           <div className="form-group">
             <label>New Password</label>
-            <input type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} placeholder="••••••••" />
+            <input type="password" name="new-password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} placeholder="••••••••" />
           </div>
           <div className="form-group">
             <label>Confirm Password</label>
-            <input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} required minLength={8} placeholder="••••••••" />
+            <input type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} required minLength={8} placeholder="••••••••" />
           </div>
           <button type="submit" className="btn-primary auth-submit" disabled={saving}>
             {saving ? <><Loader2 size={16} className="spin" /> Saving…</> : 'Set Password & Continue'}

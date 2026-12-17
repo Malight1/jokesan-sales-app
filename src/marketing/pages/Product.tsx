@@ -18,7 +18,7 @@ const ROWS: { eyebrow: string; title: string; img: string; w: number; h: number;
       'A till that keeps selling with no network, then syncs when it’s back',
       'Tap, scan a barcode or search to add an item. Keyboard shortcuts for busy counters',
       'Cash, transfer or credit, part payments, change worked out for you',
-      'WhatsApp invoices and polite debtor reminders, no app needed by the customer',
+      'Invoices, receipts and customer statements as PDF, and polite reminders for anyone who owes',
       'Quotes and proforma invoices that turn into a sale in one click',
       'Price lists, quantity breaks, and manager-PIN limits on discounts',
       'Paystack pay links that confirm themselves when the money lands',
@@ -33,6 +33,7 @@ const ROWS: { eyebrow: string; title: string; img: string; w: number; h: number;
     alt: 'Buying stock: last price paid, selling price and margin shown for each item',
     items: [
       'A shop dashboard built around the till: today’s takings, the week, and who owes you',
+      'Days of stock left on every product, and a reorder list grouped by supplier',
       'Buy stock from suppliers and see last price paid, selling price and margin before you save',
       'Paid in full, part paid or on credit, and what you still owe each supplier',
       'What’s running out, what hasn’t sold in 30 days, and the cash tied up in stock',
@@ -44,8 +45,8 @@ const ROWS: { eyebrow: string; title: string; img: string; w: number; h: number;
     eyebrow: 'For manufacturers',
     icon: Factory,
     title: 'Run production and raw materials',
-    img: '/screenshots/storekeeper.webp', w: 1600, h: 922,
-    alt: 'Storekeeper view: raw materials and products to reorder or produce, batches expiring',
+    img: '/screenshots/storekeeper.webp', w: 1800, h: 1125,
+    alt: 'Storekeeper view: stock health, raw materials and products to buy or produce, batches expiring',
     items: [
       'Recipes turn raw materials into finished goods, costed layer by layer',
       'Batch numbers, expiry dates, NAFDAC-ready labels and a full recall trace',
@@ -54,6 +55,26 @@ const ROWS: { eyebrow: string; title: string; img: string; w: number; h: number;
       'Buy by the carton or drum, use and sell by the piece or litre',
     ],
   },
+  {
+    eyebrow: 'For the owner',
+    title: 'A dashboard that tells you what to do next',
+    img: '/screenshots/retail-dashboard.webp', w: 1800, h: 1125,
+    alt: 'Owner dashboard with the Monday brief at the top: chase late payers, restock, pay suppliers; then today’s takings',
+    items: [
+      'A Monday brief at the top: the three jobs that matter most this week, ready to print or save as a PDF',
+      'Today’s takings against yesterday and the last 7 days, across every branch',
+      'Cash tied up in stock, who owes you, what’s running out and what isn’t selling',
+      'Till watch: returns, voids and credit your cashiers gave, so nothing slips past',
+      'Ctrl K to search or jump anywhere, and one bell for every alert',
+    ],
+  },
+];
+
+// Features only on some plans, so nobody signs up for Free expecting them.
+const MONEY = [
+  { title: 'Cash ahead', plan: 'Business plan', body: 'Your cash for the next 13 weeks, with what-ifs: “can I afford it?” before you spend.' },
+  { title: 'Bank check', plan: 'Business plan, not in the trial', body: 'Upload a bank statement and see transfers that never landed, cash not banked, bills paid twice and spending that looks personal.' },
+  { title: 'Financial Passport', plan: 'Business plan, not in the trial', body: 'A signed summary of your business record to share with a lender. You choose who sees it and can end it at any time.' },
 ];
 
 const CARDS = [
@@ -118,6 +139,22 @@ export default function Product() {
           <ScreenshotFrame src={r.img} alt={r.alt} width={r.w} height={r.h} />
         </section>
       ))}
+
+      <section className="mkt-section">
+        <div className="mkt-section__head">
+          <span className="mkt-eyebrow">Money and the bank</span>
+          <h2>Know where the money went, and where it’s going.</h2>
+        </div>
+        <div className="mkt-cardgrid">
+          {MONEY.map(c => (
+            <div className="mkt-productcard" key={c.title}>
+              <h3>{c.title}</h3>
+              <p className="mkt-productcard__body">{c.body}</p>
+              <span className="mkt-plantag">{c.plan}</span>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <section className="mkt-section mkt-section--alt">
         <div className="mkt-section__head">

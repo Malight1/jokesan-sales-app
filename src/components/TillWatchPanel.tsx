@@ -22,9 +22,10 @@ export default function TillWatchPanel() {
   if (entriesQ.loading || membersQ.loading) return null;
   if (!hasCashiers && entries.length === 0) return null;
 
-  const person = (id: string | null) => {
+  // Someone no longer on the team (or not loaded yet) still reads as a person.
+  const person = (id: string | null, fallback = 'A cashier') => {
     const m = (membersQ.data ?? []).find(x => x.id === id);
-    return m ? (m.full_name || m.email || 'A cashier') : 'A cashier';
+    return m ? (m.full_name || m.email || fallback) : fallback;
   };
   const customer = (id: string | undefined) => {
     const c = (custQ.data ?? []).find(x => x.id === id);
@@ -61,7 +62,7 @@ export default function TillWatchPanel() {
                   <><strong>{person(e.user_id)}</strong> gave <strong>{fmt(e.meta?.balance)}</strong> credit to {customer(e.meta?.customer_id)}
                     {e.meta?.doc_no ? ` on ${e.meta.doc_no}` : ''} (paid {fmt(e.meta?.paid)} of {fmt(e.meta?.total)})</>
                 ) : (
-                  <><strong>{person(e.user_id)}</strong> did a return{e.meta?.return_doc_no ? ` (${e.meta.return_doc_no})` : ''}, approved by <strong>{person(e.meta?.approved_by ?? null)}</strong></>
+                  <><strong>{person(e.user_id)}</strong> did a return{e.meta?.return_doc_no ? ` (${e.meta.return_doc_no})` : ''}{e.meta?.approved_by ? <>, approved by <strong>{person(e.meta.approved_by, 'a manager')}</strong></> : null}</>
                 )}
               </span>
               <span className="tw-when">{when(e.created_at)}</span>

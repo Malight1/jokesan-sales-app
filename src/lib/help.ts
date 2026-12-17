@@ -45,10 +45,10 @@ const HELP: Record<string, PageHelp> = {
       'At the end of the shift choose Close till and count the cash. Any amount short or over is recorded.',
     ],
     tips: [
-      { target: 'pos-search', title: 'Find a product', body: 'Type a name or scan a barcode here. You can also tap the product tiles below.' },
-      { target: 'pos-tile', title: 'Tap to add', body: 'Tap a product to add it to the sale. Tap again for more. The small number shows how many are in the sale.' },
-      { target: 'pos-cart', title: 'The current sale', body: 'Everything being bought is listed here. Change quantities or prices, or add a discount, before you charge.' },
-      { target: 'pos-pay', title: 'Take payment', body: 'Pick the payment method, then press Charge. Cash shows the change to give. Paying two ways? Tick Split payment.' },
+      { target: 'pos-search', title: 'Find a product', body: 'Type a name or scan a barcode. A USB or Bluetooth barcode scanner works as soon as it is plugged in or paired: just scan, wherever you last tapped.' },
+      { target: 'pos-tile', title: 'Quick picks', body: 'Your most-sold items show here so you can tap them without searching. Tap again for more; the number shows how many are in the sale.' },
+      { target: 'pos-cart', title: 'The current sale', body: 'Everything being bought is listed here, with the customer at the top. Change quantities or prices, or add a discount, before you charge.' },
+      { target: 'pos-pay', title: 'Charge', body: 'Press Charge to take payment. The next screen asks how they are paying: cash (with change), transfer into which account, POS, credit, or a split.' },
     ],
   },
   '/sales': {

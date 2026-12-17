@@ -158,18 +158,49 @@ export function briefHeadline(b: BriefData): string {
   return `${base}, ${change > 0 ? 'up' : 'down'} ${Math.abs(change)}% on the week before.`;
 }
 
-export function briefWhatsApp(b: BriefData, actions: BriefAction[], business: string | null | undefined, link: string): string {
-  const when = new Date(b.this_monday + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
-  const lines = [
-    `*ProfixBook Monday brief*${business ? ` for ${business}` : ''}, ${when}`,
-    '',
-    briefHeadline(b),
-    '',
-    ...(actions.length
-      ? actions.map((a, i) => `${i + 1}. *${a.title}*\n   ${a.because}`)
-      : ['Nothing urgent this week. Keep recording every sale and expense.']),
-    '',
-    `Open ProfixBook: ${link}`,
-  ];
-  return lines.join('\n');
+const esc = (t: string) => t.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const longDate = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/**
+ * The brief as a one-page A4 document, for Print or Save as PDF. Plain and
+ * printable: business name, the week, the headline, then each action with
+ * its number.
+ */
+export function briefPrintHtml(b: BriefData, actions: BriefAction[], business: string | null | undefined): string {
+  const items = actions.length
+    ? actions.map((a, i) => `
+      <li>
+        <span class="n">${i + 1}</span>
+        <div class="body"><h3>${esc(a.title)}</h3><p>${esc(a.because)}</p></div>
+        <strong class="fig">${esc(a.figure)}</strong>
+      </li>`).join('')
+    : '<li class="clear"><div class="body"><p>Nothing urgent this week. No late debts, nothing running out, no bills due. Keep recording every sale and expense.</p></div></li>';
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Monday brief, ${esc(longDate(b.this_monday))}</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  * { box-sizing: border-box; }
+  html { background: #fff; }
+  body { margin: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-family: "Plus Jakarta Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; font-size: 11pt; line-height: 1.5; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 10pt; border-bottom: 2px solid #2563eb; }
+  .biz { font-size: 10pt; color: #475569; font-weight: 600; }
+  h1 { margin: 2pt 0 0; font-size: 20pt; letter-spacing: -0.01em; }
+  .week { text-align: right; font-size: 10pt; color: #475569; }
+  .headline { margin: 14pt 0 16pt; font-size: 11.5pt; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 12pt; align-items: flex-start; padding: 12pt 0; border-bottom: 1px solid #e2e8f0; break-inside: avoid; }
+  .n { flex: none; width: 20pt; height: 20pt; border-radius: 50%; background: #0f172a; color: #fff; font-weight: 700; font-size: 10pt; display: flex; align-items: center; justify-content: center; }
+  .body { flex: 1; }
+  h3 { margin: 0 0 2pt; font-size: 12pt; }
+  p { margin: 0; color: #334155; }
+  .fig { flex: none; font-size: 13pt; white-space: nowrap; }
+  footer { margin-top: 18pt; font-size: 9pt; color: #64748b; }
+</style></head><body>
+  <header>
+    <div>${business ? `<div class="biz">${esc(business)}</div>` : ''}<h1>Monday brief</h1></div>
+    <div class="week">Week of ${esc(longDate(b.week_start))}<br>to ${esc(longDate(b.week_end))}</div>
+  </header>
+  <p class="headline">${esc(briefHeadline(b))}</p>
+  <ol>${items}</ol>
+  <footer>Made by ProfixBook on ${esc(longDate(new Date().toISOString().slice(0, 10)))}. Figures are from your own records.</footer>
+</body></html>`;
 }

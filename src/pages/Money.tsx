@@ -49,14 +49,9 @@ export default function Money() {
   if (!allowed) return (
     <div className="money">
       <div className="page-header"><div className="page-title"><h1>Bank &amp; Cash</h1><p>Where your money is right now, and every naira that went in or out.</p></div></div>
-      <PlanLock feature="accounting" title="Bank & Cash">
-        <p>See where your money is right now, in every cash drawer, bank account and POS wallet, and every naira that went in or out.</p>
-        <ul>
-          <li>Record money moved between accounts, owner money and loans</li>
-          <li>Check your bank or Moniepoint statement against ProfixBook</li>
-          <li>Cash flow and balance sheet reports, and the accountant pack</li>
-        </ul>
-        <p>ProfixBook already keeps track of this in the background, so everything is there the day you upgrade.</p>
+      <PlanLock feature="accounting" title="See every naira, in every account" preview="money"
+        points={['Bank, cash drawer and POS wallets in one place', 'Check your bank or Moniepoint statement line by line', 'Cash flow, balance sheet and an accountant pack']}>
+        <p>ProfixBook already tracks this in the background, so it's all there the day you upgrade.</p>
       </PlanLock>
     </div>
   );
@@ -294,7 +289,7 @@ function PaymentRouting({ types, accounts, canEdit, onChanged }: {
   return (
     <section className="card money-routing">
       <h3>Where payments land</h3>
-      <p>Which account each payment method goes into, for sales, supplier payments and expenses. Payments confirmed by Moniepoint, OPay or Paystack always go into that wallet.</p>
+      <p>Which account each payment method goes into, for sales, supplier payments and expenses. Payments confirmed by Moniepoint, OPay or Paystack always go into that wallet. At the till, the cashier picks which of your bank accounts a transfer went into, so this is only the default.</p>
       <div className="money-routing-list">
         {shown.map(t => (
           <label key={t.id} className="money-routing-row">

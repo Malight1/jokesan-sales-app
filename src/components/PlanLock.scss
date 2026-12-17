@@ -1,35 +1,103 @@
 @use '../styles/variables' as *;
 
-.plan-lock {
-  display: flex; gap: 1rem; align-items: flex-start;
-  max-width: 640px; padding: 1.5rem;
-  background: $white; border: 1px solid $gray-200; border-radius: $radius-lg;
-  h2 { margin: 0.35rem 0 0.4rem; font-size: $font-size-xl; color: $gray-900; }
+@keyframes plan-lock-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes plan-lock-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.plan-lock { position: relative; }
+
+.plan-lock-card {
+  position: relative; z-index: 1;
+  width: 100%; max-width: 460px; padding: 1.5rem 1.6rem 1.4rem;
+  background: $white; border: 1px solid $gray-200; border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 18px 40px -18px rgba(15, 23, 42, 0.28);
+  animation: plan-lock-rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  h2 { margin: 0.85rem 0 0.4rem; font-size: 1.2rem; line-height: 1.3; color: $gray-900; letter-spacing: -0.01em; }
 }
+.plan-lock-top { display: flex; align-items: center; gap: 0.6rem; .plan-tag { margin-left: 0; } }
 .plan-lock-icon {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  width: 40px; height: 40px; border-radius: $radius-full;
-  background: $primary-light; color: $primary;
-}
-.plan-lock-body { min-width: 0; }
-.plan-lock-tag {
-  display: inline-block; padding: 0.15rem 0.55rem; border-radius: $radius-full;
-  background: $primary-light; color: $primary; font-size: $font-size-xs; font-weight: 600;
+  width: 34px; height: 34px; border-radius: 10px; background: $primary-light; color: $primary;
 }
 .plan-lock-text {
-  margin-bottom: 1rem; font-size: $font-size-sm; color: $gray-600; line-height: 1.6;
+  font-size: $font-size-sm; color: $gray-600; line-height: 1.6;
   p { margin: 0 0 0.5rem; }
   ul { margin: 0 0 0.5rem; padding-left: 1.1rem; }
   li { margin-bottom: 0.2rem; }
 }
-.plan-lock-ask { margin: 0; font-size: $font-size-sm; color: $gray-500; }
+.plan-lock-points {
+  list-style: none; margin: 0.35rem 0 0; padding: 0;
+  li { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.28rem 0; font-size: $font-size-sm; color: $gray-700; line-height: 1.45; }
+  svg { flex: none; margin-top: 0.18rem; color: #16a34a; }
+}
+.plan-lock-trial { margin: 0.9rem 0 0; padding: 0.6rem 0.8rem; border-radius: 10px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 0.82rem; line-height: 1.5; }
+.plan-lock-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 1.2rem;
+  .btn-primary { min-height: 42px; display: inline-flex; align-items: center; text-decoration: none; }
+}
+.plan-lock-compare { font-size: $font-size-sm; font-weight: 600; color: $gray-600; text-decoration: none; padding: 0.5rem 0;
+  &:hover { color: $primary; text-decoration: underline; text-underline-offset: 3px; }
+}
+.plan-lock-ask { margin: 1.1rem 0 0; font-size: $font-size-sm; color: $gray-500; }
+
+// Inside a page (e.g. under a bank statement): just the card, full width of its column.
+.plan-lock.is-inline { margin: 0 0 1rem; .plan-lock-card { max-width: none; box-shadow: none; } }
+
+// A whole locked screen: sample screen behind, card in front.
+.plan-lock.has-preview {
+  display: grid; place-items: start center; min-height: 460px; padding: 2.5rem 1rem 2rem;
+  border-radius: 18px; overflow: hidden; isolation: isolate;
+}
+.plan-lock-preview {
+  position: absolute; inset: 0; padding: 1.25rem; pointer-events: none; user-select: none;
+  filter: blur(3px) saturate(0.9); opacity: 0.55;
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 96%);
+  mask-image: linear-gradient(to bottom, #000 30%, transparent 96%);
+  animation: plan-lock-fade 0.5s ease both;
+}
+
+// The sample screens.
+.pp { display: grid; gap: 0.85rem; max-width: 760px; margin: 0 auto; }
+.pp-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+.pp-tile, .pp-card { background: $white; border: 1px solid $gray-200; border-radius: 12px; }
+.pp-tile { padding: 0.8rem 0.9rem; display: grid; gap: 0.2rem;
+  span { font-size: 0.72rem; color: $gray-500; }
+  strong { font-size: 1.05rem; color: $gray-900; &.is-good { color: #16a34a; } &.is-bad { color: #dc2626; } }
+}
+.pp-card { padding: 0.95rem 1rem; }
+.pp-row { display: flex; gap: 1rem; align-items: center; }
+.pp-grow { flex: 1; min-width: 0; display: grid; gap: 0.35rem; b { font-size: 0.85rem; color: $gray-900; } }
+.pp-line { display: block; height: 8px; border-radius: 4px; background: $gray-100; &.short { width: 55%; } }
+.pp-ring { width: 84px; height: 84px; flex: none; }
+.pp-loan { display: flex; justify-content: space-between; align-items: center; padding: 0.55rem 0.7rem; border-radius: 9px; background: $primary-light;
+  span { font-size: 0.72rem; color: $primary; font-weight: 600; } strong { font-size: 0.95rem; color: $gray-900; } }
+.pp-chart { width: 100%; height: 150px; display: block; margin: 0.6rem 0; }
+.pp-chips { display: flex; gap: 0.4rem; flex-wrap: wrap;
+  span { font-size: 0.72rem; padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid $gray-200; color: $gray-600; }
+  .is-on { background: $primary-light; border-color: rgba(37, 99, 235, 0.35); color: $primary; } }
+.pp-answer { margin: 0; font-size: 0.82rem; font-weight: 600; color: #15803d; }
+.pp-bars { display: flex; align-items: flex-end; gap: 0.5rem; height: 140px; i { flex: 1; background: $primary; border-radius: 4px 4px 0 0; opacity: 0.85; } }
+.pp-list { display: grid; gap: 0; padding: 0.35rem 1rem; }
+.pp-flag { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0; border-bottom: 1px solid $gray-100; &:last-child { border-bottom: 0; }
+  > i { width: 9px; height: 9px; border-radius: 50%; flex: none;
+    &.is-bad { background: #dc2626; } &.is-warn { background: #d97706; } &.is-good { background: #16a34a; } &.is-blue { background: $primary; } }
+  strong { font-size: 0.85rem; color: $gray-900; } }
+.pp-chat { display: grid; gap: 0.6rem;
+  p { margin: 0; max-width: 78%; padding: 0.6rem 0.8rem; border-radius: 12px; background: $gray-100; font-size: 0.82rem; line-height: 1.5; color: $gray-700; }
+  .me { justify-self: end; background: $primary; color: $white; } }
+
 .plan-note {
   display: flex; align-items: flex-start; gap: 0.35rem;
   margin: 0 0 1rem; font-size: $font-size-xs; color: $gray-500; line-height: 1.5;
   svg { flex-shrink: 0; margin-top: 0.15rem; }
 }
-@media (max-width: 560px) {
-  .plan-lock { flex-direction: column; padding: 1.15rem; }
-}
 
-.plan-lock-trial { margin: 0.25rem 0 0.9rem; padding: 0.6rem 0.8rem; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 0.82rem; line-height: 1.5; }
+@media (max-width: 640px) {
+  .plan-lock.has-preview { min-height: 0; padding: 1.25rem 0.75rem; }
+  .plan-lock-card { padding: 1.2rem; border-radius: 14px; }
+  .plan-lock-preview { padding: 0.75rem; }
+  .pp-tiles { grid-template-columns: 1fr 1fr; .pp-tile:nth-child(3) { display: none; } }
+  .plan-lock-actions .btn-primary { flex: 1; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-lock-card, .plan-lock-preview { animation: none; }
+}

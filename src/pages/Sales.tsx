@@ -23,6 +23,7 @@ import { canSharePdf, sharePdf } from '../lib/sharePdf';
 import { enqueuePayment } from '../lib/offlineQueue';
 import { Loading, ErrorState } from '../components/DataStates';
 import DataTable, { Column, RowAction } from '../components/DataTable';
+import { paymentsBySale, paidByLabel, NOT_PAID } from '../lib/paidBy';
 import ConfirmDialog from '../components/ConfirmDialog';
 import OfflineBanner from '../components/OfflineBanner';
 import NumberInput from '../components/NumberInput';
@@ -70,6 +71,10 @@ export default function Sales() {
   const { data: customers } = useQuery<Customer[]>(() => customersApi.list(), [], { cacheKey: 'sales-customers' });
   const { data: goods, refetch: refetchGoods } = useQuery<FinishedGood[]>(() => goodsApi.list(), []);
   const { data: payTypes } = useQuery<Lookup[]>(() => lookups.paymentTypes(), []);
+  // How each sale was paid (cash, transfer, POS, or several). Re-read when
+  // the list changes, so a payment just recorded shows straight away.
+  const { data: salePays } = useQuery(() => salesApi.payments().catch(() => []), [rows]);
+  const paidBy = useMemo(() => paymentsBySale(salePays ?? [], id => (payTypes ?? []).find(p => p.id === id)?.name ?? 'Other'), [salePays, payTypes]);
   // "Credit" means nothing was received, so it can't be how a payment came in.
   const moneyTypes = useMemo(() => (payTypes ?? []).filter(t => !/credit/i.test(t.name)), [payTypes]);
   // The sale comes out of THIS branch's shelves, so that's the stock to check.
@@ -384,6 +389,12 @@ export default function Sales() {
       render: s => <DocLink onClick={() => setViewId(s.id)} label={`Open ${invoiceNo(s)}`}>{invoiceNo(s)}</DocLink> },
     { key: 'transaction_date', header: 'Date', value: s => s.transaction_date, render: s => <span className="nowrap">{prettyDate(s.transaction_date)}</span> },
     { key: 'customer', header: 'Customer', value: s => customerName(s.customer_id) },
+    { key: 'paid_by', header: 'Paid by', value: s => paidByLabel(paidBy.get(s.id)),
+      render: s => {
+        const parts = paidBy.get(s.id);
+        if (!parts?.length) return <span className="pm-chip is-none">{NOT_PAID}</span>;
+        return <span className="pm-chips">{parts.map(p => <span key={p.name} className="pm-chip">{p.name}</span>)}</span>;
+      } },
     { key: 'total_amount', header: 'Total', align: 'right', value: s => s.total_amount, render: s => fmt(s.total_amount) },
     { key: 'amount_paid', header: 'Paid', align: 'right', value: s => s.amount_paid, render: s => fmt(s.amount_paid) },
     { key: 'balance', header: 'Balance', align: 'right', value: s => s.balance, render: s => s.balance > 0 ? <span className="text-danger">{fmt(s.balance)}</span> : <span className="text-muted">{fmt(0)}</span> },
@@ -1149,9 +1160,9 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
         </div>
         {actions && data && (
           <div className="modal-footer sd-footer">
-            <button type="button" className="btn-ghost" onClick={actions.onPdf}><FileText size={15} /> Invoice PDF</button>
-            <button type="button" className="btn-secondary" onClick={actions.onWhatsApp}><MessageCircle size={15} /> WhatsApp</button>
+            <button type="button" className="btn-secondary" onClick={actions.onPdf}><FileText size={15} /> Invoice PDF</button>
             {actions.onSendPdf && <button type="button" className="btn-secondary" onClick={actions.onSendPdf}><Share2 size={15} /> Send PDF</button>}
+            <button type="button" className="btn-ghost" onClick={actions.onWhatsApp}><MessageCircle size={15} /> WhatsApp</button>
             {actions.onPay && <button type="button" className="btn-primary" onClick={actions.onPay}><Wallet size={15} /> Record payment</button>}
           </div>
         )}

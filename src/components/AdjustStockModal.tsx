@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useCallback } from 'react';
 import { X, Plus, Minus } from 'lucide-react';
 import Modal from './Modal';
 import NumberInput from './NumberInput';
@@ -7,6 +7,7 @@ import { useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
 import { useBranches } from '../lib/useBranches';
 import { addDays } from '../lib/batches';
+import { pluralUnit } from '../lib/units';
 
 interface Props {
   kind: 'material' | 'finished_good';
@@ -52,12 +53,12 @@ export default function AdjustStockModal({
   const now = effectiveBranch ? qtyAt(effectiveBranch) : 0;
   const after = direction === 'add' ? now + qty : now - qty;
   const reasons = direction === 'add' ? ADD_REASONS : REMOVE_REASONS;
-  const u = unit ? ` ${unit}` : '';
+  const u = useCallback((n: number) => (unit ? ` ${pluralUnit(unit, n)}` : ''), [unit]);
   const askBatch = tracksBatches && direction === 'add';
 
   const problem = useMemo(() => {
     if (!qty || qty <= 0) return 'Enter a quantity above zero.';
-    if (direction === 'remove' && qty > now) return `Only ${now.toLocaleString()}${u} here to remove.`;
+    if (direction === 'remove' && qty > now) return `Only ${now.toLocaleString()}${u(now)} here to remove.`;
     if (reason === 'Other' && !note.trim()) return 'Say briefly what happened.';
     if (askBatch && mfg && expiry && expiry <= mfg) return 'The expiry date must be after the manufacture date.';
     return null;
@@ -90,7 +91,7 @@ export default function AdjustStockModal({
       } : {}),
     });
     if (res !== null) {
-      toast.success(`${productName}: ${direction === 'add' ? 'added' : 'removed'} ${qty.toLocaleString()}${u}${multi ? ` at ${nameOf(effectiveBranch)}` : ''}.`);
+      toast.success(`${productName}: ${direction === 'add' ? 'added' : 'removed'} ${qty.toLocaleString()}${u(qty)}${multi ? ` at ${nameOf(effectiveBranch)}` : ''}.`);
       onDone();
     } else {
       toast.error(adjustMut.error ?? 'Could not adjust stock.');
@@ -100,42 +101,42 @@ export default function AdjustStockModal({
   return (
     <Modal onClose={onClose} maxWidth={440}>
       <div className="modal-header">
-        <h2>Adjust stock — {productName}</h2>
+        <h2>Adjust stock<small className="modal-sub">{productName}</small></h2>
         <button className="close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
       </div>
       <form onSubmit={submit}>
         <div className="modal-body">
           {multi && canChooseBranch && (
             <div className="form-group">
-              <label>Branch</label>
-              <select value={effectiveBranch} onChange={e => setBranchId(e.target.value)}>
+              <label htmlFor="adj-branch">Branch</label>
+              <select id="adj-branch" value={effectiveBranch} onChange={e => setBranchId(e.target.value)}>
                 {active.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             </div>
           )}
 
           <div className="form-group">
-            <label>What happened?</label>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button type="button" className={direction === 'add' ? 'btn-primary' : 'btn-secondary'}
-                      onClick={() => switchDirection('add')} aria-pressed={direction === 'add'}>
-                <Plus size={15} /> Add stock
+            <span className="form-label" id="adj-dir">What happened?</span>
+            <div className="seg" role="radiogroup" aria-labelledby="adj-dir">
+              <button type="button" role="radio" aria-checked={direction === 'add'}
+                      className={direction === 'add' ? 'is-on' : ''} onClick={() => switchDirection('add')}>
+                <Plus size={15} aria-hidden="true" /> Add stock
               </button>
-              <button type="button" className={direction === 'remove' ? 'btn-danger' : 'btn-secondary'}
-                      onClick={() => switchDirection('remove')} aria-pressed={direction === 'remove'}>
-                <Minus size={15} /> Remove stock
+              <button type="button" role="radio" aria-checked={direction === 'remove'}
+                      className={direction === 'remove' ? 'is-on is-remove' : ''} onClick={() => switchDirection('remove')}>
+                <Minus size={15} aria-hidden="true" /> Remove stock
               </button>
             </div>
           </div>
 
           <div className="grid-2">
             <div className="form-group">
-              <label>Quantity{u ? ` (${unit})` : ''}</label>
-              <NumberInput value={qty} onChange={setQty} />
+              <label htmlFor="adj-qty">How many{unit ? ` (${unit})` : ''}</label>
+              <NumberInput id="adj-qty" value={qty} onChange={setQty} />
             </div>
             <div className="form-group">
-              <label>Reason</label>
-              <select value={reason} onChange={e => setReason(e.target.value)}>
+              <label htmlFor="adj-reason">Reason</label>
+              <select id="adj-reason" value={reason} onChange={e => setReason(e.target.value)}>
                 {reasons.map(r => <option key={r}>{r}</option>)}
               </select>
             </div>
@@ -143,11 +144,10 @@ export default function AdjustStockModal({
 
           {direction === 'add' && (
             <div className="form-group">
-              <label>Cost per unit (₦)</label>
-              <NumberInput value={unitCost === '' ? 0 : unitCost} onChange={v => setUnitCost(v)} />
-              <small style={{ color: '#94a3b8', fontSize: '0.75rem' }}>
-                What each unit cost you. Leave at 0 to use the last known cost — this is what the
-                profit on these units will be worked out from.
+              <label htmlFor="adj-cost">What each one cost you (₦)</label>
+              <NumberInput id="adj-cost" value={unitCost === '' ? 0 : unitCost} onChange={v => setUnitCost(v)} />
+              <small className="form-hint">
+                Profit on these is worked out from this. Leave at 0 to use the last cost you paid.
               </small>
             </div>
           )}
@@ -174,19 +174,20 @@ export default function AdjustStockModal({
           )}
 
           {direction === 'remove' && tracksBatches && (
-            <small style={{ display: 'block', color: '#64748b', fontSize: '0.78rem', marginBottom: '0.75rem' }}>
+            <small className="form-hint adj-batch-note">
               This takes stock from the oldest batches first. To write off one particular batch, use Batches.
             </small>
           )}
 
           <div className="form-group">
-            <label>Note {reason === 'Other' ? '' : '(optional)'}</label>
-            <input value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. counted on Friday" />
+            <label htmlFor="adj-note">Note {reason === 'Other' ? '' : '(optional)'}</label>
+            <input id="adj-note" value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. counted on Friday" />
           </div>
 
-          <div className="alert alert-info" style={{ fontSize: '0.85rem' }}>
-            {multi ? <>At <strong>{nameOf(effectiveBranch)}</strong>: </> : null}
-            <strong>{now.toLocaleString()}{u}</strong> now → <strong>{Math.max(after, 0).toLocaleString()}{u}</strong> after this.
+          <div className="adj-preview" aria-live="polite">
+            <div><span>Now{multi ? ` at ${nameOf(effectiveBranch)}` : ''}</span><strong>{now.toLocaleString()}{u(now)}</strong></div>
+            <span className="adj-arrow" aria-hidden="true">→</span>
+            <div className={after < now ? 'is-down' : after > now ? 'is-up' : ''}><span>After this</span><strong>{Math.max(after, 0).toLocaleString()}{u(Math.max(after, 0))}</strong></div>
           </div>
         </div>
         <div className="modal-footer">

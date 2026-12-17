@@ -37,9 +37,9 @@ const GROUPS: Group[] = [
     rows: [
       everyPlan('Point of sale that works with no network'),
       everyPlan('Real profit from FIFO costing'),
-      everyPlan('WhatsApp receipts'),
+      everyPlan('PDF invoices and receipts'),
       everyPlan('Till receipts for 58mm and 80mm printers'),
-      feature('WhatsApp debt reminders', 'debt_reminders'),
+      feature('Payment reminders to debtors', 'debt_reminders'),
       everyPlan('Import products from Excel or CSV'),
       everyPlan('VAT'),
       feature('Price lists, quantity breaks and discount limits', 'price_tiers'),

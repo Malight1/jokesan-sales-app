@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, XCircle, ShoppingCart, FlaskConical, X, Edit2, Search, Repeat, CalendarClock, Layers } from 'lucide-react';
+import { ShoppingCart, FlaskConical, X, Edit2, Search, Repeat, Layers, CheckCircle2 } from 'lucide-react';
+import StockViews from '../components/StockViews';
 import { useNavigate } from 'react-router-dom';
 import { materials as materialsApi, finishedGoods as goodsApi, stock, batches as batchesApi, StockLevel, ExpiryOverview, ExpiryItem } from '../lib/api';
 import { sellable } from '../lib/branchStock';
@@ -14,6 +15,7 @@ import NumberInput from '../components/NumberInput';
 import { isRetail, label } from '../retail';
 import './StockAlerts.scss';
 import Modal from '../components/Modal';
+import { pluralUnit } from '../lib/units';
 
 type EditTarget = { kind: 'material' | 'finished_good'; id: string; name: string; value: number };
 
@@ -44,6 +46,7 @@ export default function StockAlerts() {
 
   const [editItem, setEditItem] = useState<EditTarget | null>(null);
   const [search, setSearch] = useState('');
+  const [view, setView] = useState('all');
 
   const showBranch = multi && seeAll;
   const q = search.trim().toLowerCase();
@@ -56,16 +59,22 @@ export default function StockAlerts() {
   // Judged on what can be SOLD: a shelf of expired soap is out of stock.
   const isOut = (l: StockLevel) => sellable(l) <= 0;
   const isLow = (l: StockLevel) => sellable(l) > 0 && sellable(l) <= Number(l.min_level);
-  const groups = [
-    { key: 'out-fg', tone: 'danger',  title: `Out of Stock — ${label(retail, 'Finished Goods', 'Products')}`, items: rows.filter(l => l.product_kind === 'finished_good' && isOut(l)) },
-    { key: 'low-fg', tone: 'warning', title: `Low Stock — ${label(retail, 'Finished Goods', 'Products')}`,    items: rows.filter(l => l.product_kind === 'finished_good' && isLow(l)) },
-    { key: 'out-m',  tone: 'danger',  title: 'Out of Stock — Raw Materials',  items: rows.filter(l => l.product_kind === 'material' && isOut(l)) },
-    { key: 'low-m',  tone: 'warning', title: 'Low Stock — Raw Materials',     items: rows.filter(l => l.product_kind === 'material' && isLow(l)) },
-  ];
+  // One list, most urgent first, with quick views instead of four boxes of
+  // half-empty cards: out of stock, then running low, then batches.
+  const outs = rows.filter(isOut).sort((x, y) => Number(x.product_kind === 'material') - Number(y.product_kind === 'material'));
+  const lows = rows.filter(isLow).sort((x, y) => sellable(x) / (Number(x.min_level) || 1) - sellable(y) / (Number(y.min_level) || 1));
   const expiryItems: ExpiryItem[] = (expiryQ.data?.items ?? []).filter(i =>
     !q || i.name.toLowerCase().includes(q) || (i.batch_no ?? '').toLowerCase().includes(q)
     || (showBranch && i.branch.toLowerCase().includes(q)));
-  const totalAlerts = groups.reduce((s, g) => s + g.items.length, 0) + expiryItems.length;
+  const totalAlerts = outs.length + lows.length + expiryItems.length;
+  const VIEWS = [
+    { key: 'all', label: 'All alerts', count: totalAlerts },
+    { key: 'out', label: 'Out of stock', count: outs.length, tone: 'danger' as const },
+    { key: 'low', label: 'Running low', count: lows.length, tone: 'warn' as const },
+    ...(expiryQ.data ? [{ key: 'expiry', label: 'Expiry', count: expiryItems.length, tone: 'danger' as const }] : []),
+  ];
+  const show = (k: string) => view === 'all' || view === k;
+  const kindName = (l: StockLevel) => l.product_kind === 'material' ? 'Raw material' : label(retail, 'Finished good', 'Product');
 
   const scope = !multi ? '' : seeAll ? ' across all branches' : ` at ${myBranchName}`;
 
@@ -75,7 +84,7 @@ export default function StockAlerts() {
       ? await saveMat.mutate(editItem.id, editItem.value)
       : await saveGood.mutate(editItem.id, editItem.value);
     if (res !== null) {
-      toast.success('Minimum stock level updated.');
+      toast.success('Warning level saved.');
       setEditItem(null);
       levelsQ.refetch();
     } else {
@@ -83,48 +92,84 @@ export default function StockAlerts() {
     }
   };
 
-  const card = (l: StockLevel) => {
+  const row = (l: StockLevel) => {
     const out = isOut(l);
     const unit = l.unit ?? '';
+    const have = sellable(l);
+    const min = Number(l.min_level);
+    const extra = Number(l.qty) - have;
+    const buy = l.product_kind === 'finished_good' && !retail
+      ? canAccess(role, '/production') && (
+          <button className="btn-primary btn-sm" onClick={() => navigate('/production')}><FlaskConical size={14} /> Make more</button>)
+      : canAccess(role, '/purchases') && (
+          <button className="btn-primary btn-sm"
+                  onClick={() => navigate(l.product_kind === 'finished_good' ? `/purchases?restock=${l.product_id}` : '/purchases')}>
+            <ShoppingCart size={14} /> Buy more
+          </button>);
     return (
-      <div className={`alert-card ${out ? 'out-of-stock' : 'low-stock'}`} key={`${l.branch_id}:${l.product_id}`}>
-        <div className="alert-card-top">
-          <div>
-            <div className="item-name">{l.name}</div>
-            <div className="item-meta">{showBranch ? `${l.branch_name} · ` : ''}Min level: {num(l.min_level)} {unit}</div>
-          </div>
-          <span className={out ? 'badge-danger' : 'badge-warning'}>{out ? 'Out of Stock' : 'Low Stock'}</span>
+      <li className={`sa-row ${out ? 'is-out' : 'is-low'}`} key={`${l.branch_id}:${l.product_id}`}>
+        <span className="sa-dot" aria-hidden="true" />
+        <div className="sa-item">
+          <strong>{l.name}</strong>
+          <small>{kindName(l)}{showBranch ? ` · ${l.branch_name}` : ''}</small>
         </div>
-        <div className="stock-bar-wrap">
-          <div className="stock-bar-track">
-            <div className={`stock-bar-fill ${out ? 'danger' : 'warning'}`} style={{ width: `${out ? 0 : pct(Number(l.qty), Number(l.min_level))}%` }} />
+        <div className="sa-level">
+          <div className="sa-figure">
+            <strong>{out ? 'Out of stock' : `${num(have)} left`}</strong>
+            <span>warns at {num(min)} {pluralUnit(unit, min)}</span>
           </div>
-          <span className="stock-qty">{num(sellable(l))} / {num(l.min_level)} {unit}</span>
+          <div className="sa-bar" aria-hidden="true"><i style={{ width: `${out ? 0 : pct(have, min)}%` }} /></div>
+          {extra > 0 && <small className="sa-note">{num(extra)} more {pluralUnit(unit, extra)} expired or on hold</small>}
         </div>
-        {Number(l.qty) > sellable(l) && (
-          <div className="item-meta" style={{ marginTop: '-0.25rem', marginBottom: '0.5rem' }}>
-            {num(Number(l.qty) - sellable(l))} {unit} more on the shelf are expired or on hold
-          </div>
-        )}
-        <div className="alert-actions">
-          {l.product_kind === 'finished_good' && !retail
-            ? canAccess(role, '/production') && (
-                <button className="btn-primary btn-sm" onClick={() => navigate('/production')}><FlaskConical size={13} /> Start Production</button>)
-            : canAccess(role, '/purchases') && (
-                <button className="btn-primary btn-sm" onClick={() => navigate('/purchases')}><ShoppingCart size={13} /> Create Purchase</button>)}
-          {multi && canAccess(role, '/transfers') && (
-            <button className="btn-ghost btn-sm" onClick={() => navigate('/transfers')}><Repeat size={13} /> Transfer</button>
-          )}
+        <div className="sa-actions">
           {canEditStock && (
-            <button className="btn-ghost btn-sm"
-              onClick={() => setEditItem({ kind: l.product_kind, id: l.product_id, name: l.name, value: Number(l.min_level) })}>
-              <Edit2 size={13} /> Set Min Level
+            <button className="btn-ghost btn-sm" aria-label={`Change when ${l.name} warns`}
+                    onClick={() => setEditItem({ kind: l.product_kind, id: l.product_id, name: l.name, value: min })}>
+              <Edit2 size={14} /> Warn level
             </button>
           )}
+          {multi && canAccess(role, '/transfers') && (
+            <button className="btn-secondary btn-sm" onClick={() => navigate('/transfers')}><Repeat size={14} /> Transfer</button>
+          )}
+          {buy}
         </div>
-      </div>
+      </li>
     );
   };
+
+  const expiryRow = (i: ExpiryItem) => {
+    const held = i.status !== 'available';
+    const expired = !held && (i.days_left ?? 1) < 0;
+    return (
+      <li className={`sa-row ${held || expired ? 'is-out' : 'is-low'}`} key={i.batch_id}>
+        <span className="sa-dot" aria-hidden="true" />
+        <div className="sa-item">
+          <strong>{i.name}</strong>
+          <small>{i.batch_no ? `Batch ${i.batch_no}` : 'Unnumbered stock'}{showBranch ? ` · ${i.branch}` : ''}</small>
+        </div>
+        <div className="sa-level">
+          <div className="sa-figure">
+            <strong>{held ? BATCH_STATUS[i.status] ?? 'On hold' : expiryLabel(i.expiry_date)}</strong>
+            <span>{num(i.qty)} {pluralUnit(i.unit ?? '', Number(i.qty))}</span>
+          </div>
+          <small className="sa-note is-plain">
+            {held ? 'Not for sale at any branch.' : expired ? 'Take it off the shelf. The till won’t sell it.' : 'Sell or move this batch first.'}
+          </small>
+        </div>
+        <div className="sa-actions">
+          {canAccess(role, '/batches') && (
+            <button className="btn-secondary btn-sm" onClick={() => navigate('/batches')}><Layers size={14} /> Open batches</button>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  const sections = [
+    { key: 'out', title: 'Out of stock', items: outs.map(row) },
+    { key: 'low', title: 'Running low', items: lows.map(row) },
+    { key: 'expiry', title: 'Expired, expiring or on hold', items: expiryItems.map(expiryRow) },
+  ].filter(sct => show(sct.key) && sct.items.length > 0);
 
   return (
     <div className="stock-alerts-page">
@@ -135,7 +180,7 @@ export default function StockAlerts() {
             ? `All stock levels are healthy${scope}`
             : `${totalAlerts} item${totalAlerts !== 1 ? 's' : ''} need attention${scope}`}</p>
         </div>
-        <div className="dt-search" style={{ maxWidth: 260 }}>
+        <div className="dt-search sa-search">
           <Search size={15} />
           <input value={search} onChange={e => setSearch(e.target.value)}
                  placeholder={showBranch ? 'Search items or branches…' : 'Search items…'} />
@@ -145,76 +190,39 @@ export default function StockAlerts() {
       {levelsQ.loading && <Loading label="Checking stock levels…" />}
       {levelsQ.error && <ErrorState message={levelsQ.error} onRetry={levelsQ.refetch} />}
 
-      {!levelsQ.loading && !levelsQ.error && totalAlerts === 0 && (
-        <div className="all-clear">
-          <div className="all-clear-icon">{q ? '🔍' : '✅'}</div>
-          <h2>{q ? 'No matches' : 'All good!'}</h2>
+      {!levelsQ.loading && !levelsQ.error && totalAlerts > 0 && (
+        <StockViews views={VIEWS} value={view} onChange={setView} label="Show alerts" />
+      )}
+
+      {!levelsQ.loading && !levelsQ.error && (totalAlerts === 0 || sections.length === 0) && (
+        <div className="card empty-card">
+          {q ? <Search size={28} aria-hidden="true" /> : <CheckCircle2 size={28} aria-hidden="true" />}
+          <h3>{q ? 'No matches' : 'Nothing needs attention'}</h3>
           <p>{q
-            ? <>Nothing matching “{search}” needs attention. <button className="btn-ghost btn-sm" onClick={() => setSearch('')}>Clear search</button></>
-            : `No low stock or out-of-stock items${scope} at the moment.`}</p>
+            ? <>Nothing matching “{search}” needs attention. <button className="link-inline" onClick={() => setSearch('')}>Clear search</button></>
+            : `No low stock, out-of-stock or expiring items${scope} right now.`}</p>
         </div>
       )}
 
-      {expiryItems.length > 0 && (
-        <section className="alert-section">
-          <div className="section-header danger">
-            <CalendarClock size={16} />
-            <h3>Expiry — batches to act on ({expiryItems.length})</h3>
-          </div>
-          <div className="alert-cards">
-            {expiryItems.map(i => {
-              const held = i.status !== 'available';
-              const expired = !held && (i.days_left ?? 1) < 0;
-              return (
-                <div className={`alert-card ${held || expired ? 'out-of-stock' : 'low-stock'}`} key={i.batch_id}>
-                  <div className="alert-card-top">
-                    <div>
-                      <div className="item-name">{i.name}</div>
-                      <div className="item-meta">
-                        {i.batch_no ? `Batch ${i.batch_no}` : 'Unnumbered stock'}{showBranch ? ` · ${i.branch}` : ''} · {num(i.qty)} {i.unit ?? ''}
-                      </div>
-                    </div>
-                    <span className={held || expired ? 'badge-danger' : 'badge-warning'}>
-                      {held ? BATCH_STATUS[i.status] : expiryLabel(i.expiry_date)}
-                    </span>
-                  </div>
-                  <div className="item-meta" style={{ marginBottom: '0.6rem' }}>
-                    {held ? 'Not for sale at any branch.' : expired ? 'Take it off the shelf — the till won’t sell it.' : 'Sell or move this batch first.'}
-                  </div>
-                  {canAccess(role, '/batches') && (
-                    <div className="alert-actions">
-                      <button className="btn-primary btn-sm" onClick={() => navigate('/batches')}><Layers size={13} /> Open batches</button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {groups.filter(g => g.items.length > 0).map(g => (
-        <section className="alert-section" key={g.key}>
-          <div className={`section-header ${g.tone}`}>
-            {g.tone === 'danger' ? <XCircle size={16} /> : <AlertTriangle size={16} />}
-            <h3>{g.title} ({g.items.length})</h3>
-          </div>
-          <div className="alert-cards">{g.items.map(card)}</div>
+      {sections.map(sct => (
+        <section className="sa-section" key={sct.key} aria-labelledby={`sa-${sct.key}`}>
+          <h2 id={`sa-${sct.key}`}>{sct.title} <span>{sct.items.length}</span></h2>
+          <ul className="sa-list">{sct.items}</ul>
         </section>
       ))}
 
       {editItem && (
         <Modal onClose={() => setEditItem(null)} maxWidth={360}>
             <div className="modal-header">
-              <h2>Minimum level — {editItem.name}</h2>
+              <h2>When should {editItem.name} warn you?</h2>
               <button className="close-btn" onClick={() => setEditItem(null)} aria-label="Close"><X size={18} /></button>
             </div>
             <div className="modal-body">
               <div className="form-group">
-                <label>Minimum Quantity (reorder point)</label>
-                <NumberInput value={editItem.value} onChange={v => setEditItem(ei => ei ? { ...ei, value: v } : ei)} />
-                <small style={{ color: '#64748b', fontSize: '0.78rem', marginTop: '0.3rem', display: 'block' }}>
-                  A stock alert triggers when quantity falls to or below this number{multi ? ' — at every branch' : ''}.
+                <label htmlFor="sa-min">Warn me when stock is at or below</label>
+                <NumberInput id="sa-min" value={editItem.value} onChange={v => setEditItem(ei => ei ? { ...ei, value: v } : ei)} />
+                <small className="form-hint">
+                  It shows here and on the dashboard once stock falls to this number{multi ? ', at every branch' : ''}.
                 </small>
               </div>
             </div>

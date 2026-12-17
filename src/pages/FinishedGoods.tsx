@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, X, Pencil, Trash2, ScanLine, Wand2, Printer, SlidersHorizontal, PackagePlus } from 'lucide-react';
+import StockViews, { StockQty } from '../components/StockViews';
+import ItemCard from '../components/ItemCard';
+import { pluralUnit } from '../lib/units';
 import { finishedGoods as goodsApi, stock, customFieldDefs, alerts as alertsApi, FinishedGood, StockLevel, CustomFieldDef, SalesRate } from '../lib/api';
 import { daysLeft, daysLeftText } from '../lib/stockDays';
 import { useQuery, useMutation } from '../lib/hooks';
@@ -18,6 +21,7 @@ import ProductUnitsSection from '../components/ProductUnitsSection';
 import CustomFieldsSection from '../components/CustomFieldsSection';
 import { printBarcodeLabels, generateBarcode } from '../lib/barcodeLabels';
 import { hasFeature, planFor } from '../lib/features';
+import { PlanChip } from '../components/PlanHint';
 import { isRetail, label } from '../retail';
 import Modal from '../components/Modal';
 
@@ -67,6 +71,8 @@ export default function FinishedGoods() {
   const [adjustRow, setAdjustRow] = useState<FinishedGood | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [showScanner, setShowScanner] = useState(false);
+  const [view, setView] = useState('all');
+  const [viewRow, setViewRow] = useState<FinishedGood | null>(null);
 
   const fgLevels = useMemo(
     () => (levelsQ.data ?? []).filter(l => l.product_kind === 'finished_good'), [levelsQ.data]);
@@ -188,31 +194,43 @@ export default function FinishedGoods() {
     }
   };
 
-  const stockClass = (g: FinishedGood) => qtyHere(g) <= 0 ? 'badge-danger' : qtyHere(g) <= g.min_stock_level ? 'badge-warning' : 'badge-success';
-  const stockLabel = (g: FinishedGood) => qtyHere(g) <= 0 ? 'Out of stock' : qtyHere(g) <= g.min_stock_level ? 'Low stock' : 'In stock';
+  // Quick views, Shopify / Zoho style: each one filters the list, and its
+  // count says whether it's worth a look.
+  const all = rows ?? [];
+  const isOut = (g: FinishedGood) => qtyHere(g) <= 0;
+  const isLow = (g: FinishedGood) => qtyHere(g) > 0 && qtyHere(g) <= g.min_stock_level;
+  const noPrice = (g: FinishedGood) => !(g.selling_price > 0);
+  const notSelling = (g: FinishedGood) => showDaysLeft && !!rateQ.data && qtyHere(g) > 0 && !(rateOf.get(g.id) ?? 0);
+  const VIEWS = [
+    { key: 'all', label: 'All products', count: all.length, test: (_: FinishedGood) => true },
+    { key: 'low', label: 'Low stock', count: all.filter(isLow).length, tone: 'warn' as const, test: isLow },
+    { key: 'out', label: 'Out of stock', count: all.filter(isOut).length, tone: 'danger' as const, test: isOut },
+    { key: 'slow', label: 'Not selling', count: all.filter(notSelling).length, tone: 'warn' as const, test: notSelling },
+    { key: 'noprice', label: 'No price', count: all.filter(noPrice).length, tone: 'danger' as const, test: noPrice },
+  ].filter(v => v.key === 'all' || v.key === 'low' || v.key === 'out' || v.count > 0);
+  const activeView = VIEWS.find(v => v.key === view) ?? VIEWS[0];
+  const shownRows = rows ? rows.filter(activeView.test) : rows;
 
-  const qtyColumns: Column<FinishedGood>[] = manyBranches
-    ? [
-        { key: 'here', header: `At ${myBranchName}`, align: 'right', value: g => qtyHere(g), render: g => <strong>{qtyHere(g).toLocaleString()}</strong> },
-        { key: 'qty_balance', header: 'All branches', align: 'right', value: g => g.qty_balance, render: g => g.qty_balance.toLocaleString() },
-      ]
-    : [
-        { key: 'here', header: 'In Stock', align: 'right', value: g => qtyHere(g), render: g => <strong>{qtyHere(g).toLocaleString()}</strong> },
-      ];
+  const valueOf = (g: FinishedGood) => (showCost ? costAt.get(g.id) ?? 0 : g.selling_price * g.qty_balance);
+  const totalValue = all.reduce((t, g) => t + valueOf(g), 0);
 
-  // "Value at Price" is priced at what it sells for, not what it cost —
-  // named that way rather than a bare "Stock Value" so it isn't mistaken
-  // for money tied up. "Value at Cost" (0048) is that actual figure, shown
-  // beside it when the signed-in role can see cost at all (accounts/admin;
-  // sales and inventory can't, same gate as everywhere else money is).
+  // Fewer, plainer columns: the stock number carries its own status dot,
+  // so there's no separate Unit or Status column to read across to.
   const columns: Column<FinishedGood>[] = [
     { key: 'name', header: 'Product', value: g => g.name,
-      render: g => <><strong>{g.name}</strong>{g.barcode && <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{g.barcode}</div>}</> },
-    { key: 'unit', header: 'Unit', value: g => g.unit ?? '' },
-    { key: 'selling_price', header: 'Selling Price', align: 'right', value: g => g.selling_price,
+      render: g => (
+        <span className="item-cell">
+          <strong>{g.name}</strong>
+          <small>{[g.barcode, g.unit ? `per ${g.unit}` : ''].filter(Boolean).join(' · ')}</small>
+        </span>
+      ) },
+    { key: 'selling_price', header: 'Price', align: 'right', value: g => g.selling_price,
       render: g => g.selling_price > 0 ? fmt(g.selling_price) : <span className="badge-warning">No price</span> },
-    ...qtyColumns,
-    ...(showDaysLeft ? [{ key: 'days_left', header: 'Days Left', align: 'right' as const,
+    { key: 'here', header: manyBranches ? `At ${myBranchName}` : 'In stock', align: 'right', value: g => qtyHere(g),
+      render: g => <StockQty qty={qtyHere(g)} min={g.min_stock_level} unit={pluralUnit(g.unit ?? '', qtyHere(g))} /> },
+    ...(manyBranches ? [{ key: 'qty_balance', header: 'All branches', align: 'right' as const, value: (g: FinishedGood) => g.qty_balance,
+        render: (g: FinishedGood) => g.qty_balance.toLocaleString() }] : []),
+    ...(showDaysLeft ? [{ key: 'days_left', header: 'Days left', align: 'right' as const,
       value: (g: FinishedGood) => daysLeft(qtyHere(g), rateOf.get(g.id)).days ?? Number.MAX_SAFE_INTEGER,
       render: (g: FinishedGood) => {
         const d = daysLeft(qtyHere(g), rateOf.get(g.id));
@@ -224,10 +242,9 @@ export default function FinishedGoods() {
           </span>
         );
       } }] : []),
-    { key: 'value', header: manyBranches ? 'Value at Price (all)' : 'Value at Price', align: 'right', value: g => g.selling_price * g.qty_balance, render: g => fmt(g.selling_price * g.qty_balance) },
-    ...(showCost ? [{ key: 'cost_value', header: 'Value at Cost', align: 'right' as const,
-        value: (g: FinishedGood) => costAt.get(g.id), render: (g: FinishedGood) => fmt(costAt.get(g.id)) }] : []),
-    { key: 'status', header: 'Status', value: g => stockLabel(g), render: g => <span className={stockClass(g)}>{stockLabel(g)}</span> },
+    // At cost for those allowed to see cost (that's the cash tied up);
+    // everyone else sees it at selling price, and the header says which.
+    { key: 'value', header: showCost ? 'Value at cost' : 'Value at price', align: 'right', value: valueOf, render: g => fmt(valueOf(g)) },
   ];
 
   const rowActions: RowAction<FinishedGood>[] = [
@@ -256,14 +273,34 @@ export default function FinishedGoods() {
       <div className="page-header">
         <div className="page-title">
           <h1>{label(retail, 'Finished Goods', 'Products')}</h1>
-          <p>{rows ? `${rows.length} products${manyBranches ? ` · showing ${myBranchName}` : ''}` : ' '}</p>
+          <p>{rows
+            ? `${rows.length.toLocaleString()} product${rows.length === 1 ? '' : 's'} · ${fmt(Math.round(totalValue))} ${showCost ? 'in stock at cost' : 'in stock at selling price'}${manyBranches ? ` · showing ${myBranchName}` : ''}`
+            : ' '}</p>
         </div>
-        {canEditStock && <button className="btn-primary" onClick={openCreate} data-tour="prod-add"><Plus size={16} /> Add Product</button>}
+        <div className="fg-head-actions">
+          {!showDaysLeft && <PlanChip feature="days_left" label="Days left" tip="See how many days each product will last at the rate it sells, so you reorder before you run out." />}
+          {canEditStock && <button className="btn-primary" onClick={openCreate} data-tour="prod-add"><Plus size={16} /> Add Product</button>}
+        </div>
       </div>
 
       <DataTable
         columns={columns}
-        rows={rows}
+        rows={shownRows}
+        views={rows ? <StockViews views={VIEWS} value={activeView.key} onChange={setView} label="Show products" /> : null}
+        onRowClick={setViewRow}
+        rowLabel={g => `Open ${g.name}`}
+        mobileRow={g => (
+          <>
+            <span className="dt-m-main">
+              <strong>{g.name}</strong>
+              <small>{g.selling_price > 0 ? fmt(g.selling_price) : 'No price'}{g.unit ? ` per ${g.unit}` : ''}</small>
+            </span>
+            <span className="dt-m-side">
+              <StockQty qty={qtyHere(g)} min={g.min_stock_level} unit={pluralUnit(g.unit ?? '', qtyHere(g))} />
+              {showDaysLeft && <small>{daysLeftText(daysLeft(qtyHere(g), rateOf.get(g.id)))}</small>}
+            </span>
+          </>
+        )}
         loading={loading}
         error={error}
         onRetry={refetch}
@@ -274,8 +311,41 @@ export default function FinishedGoods() {
         exportTitle={label(retail, 'Finished Goods', 'Products')}
         rowActions={canEditStock ? rowActions : undefined}
         toolbarExtra={<button className="btn-secondary btn-sm" onClick={printLabels}><Printer size={14} /> Print Labels</button>}
-        emptyMessage="No products yet. Add your first one, or bring them all in from a spreadsheet on Import Data."
+        emptyMessage={activeView.key === 'all'
+          ? 'No products yet. Add your first one, or bring them all in from a spreadsheet on Import Data.'
+          : activeView.key === 'low' ? 'Nothing is running low.' : activeView.key === 'out' ? 'Nothing is out of stock.' : 'Nothing here.'}
       />
+
+      {viewRow && (() => {
+        const g = (rows ?? []).find(x => x.id === viewRow.id) ?? viewRow;
+        const d = daysLeft(qtyHere(g), rateOf.get(g.id));
+        const rate = rateOf.get(g.id);
+        const close = () => setViewRow(null);
+        const after = (fn: () => void) => () => { close(); fn(); };
+        return (
+          <ItemCard
+            kind="finished_good" id={g.id} name={g.name}
+            sub={[g.barcode, g.unit ? `Sold per ${g.unit}` : '', g.nafdac_no ? `NAFDAC ${g.nafdac_no}` : ''].filter(Boolean).join(' · ')}
+            qty={qtyHere(g)} min={g.min_stock_level} unit={g.unit ?? ''}
+            stats={[
+              { label: 'Selling price', value: g.selling_price > 0 ? fmt(g.selling_price) : 'Not set', tone: g.selling_price > 0 ? undefined : 'danger' },
+              ...(showDaysLeft ? [{ label: 'Days left', value: daysLeftText(d),
+                  hint: rate ? `About ${rate < 10 ? rate.toFixed(1) : Math.round(rate)} sold a day` : 'Nothing sold in 4 weeks',
+                  tone: d.tone === 'low' || d.tone === 'out' ? 'danger' as const : undefined }] : []),
+              { label: showCost ? 'Value at cost' : 'Value at price', value: fmt(valueOf(g)) },
+            ]}
+            branches={manyBranches ? activeBranches.map(b => ({ name: b.name, qty: qtyAt(g.id)(b.id) })) : undefined}
+            onClose={close}
+            actions={canEditStock ? [
+              { icon: <Trash2 size={15} />, label: 'Delete', danger: true, onClick: after(() => setDeleteRow(g)) },
+              ...(g.barcode ? [{ icon: <Printer size={15} />, label: 'Print label', onClick: () => { printBarcodeLabels([{ name: g.name, barcode: g.barcode!, priceLabel: fmt(g.selling_price) }], g.name).catch(() => toast.error('Could not build the label.')); } }] : []),
+              { icon: <Pencil size={15} />, label: 'Edit', onClick: after(() => openEdit(g)) },
+              { icon: <SlidersHorizontal size={15} />, label: 'Adjust stock', onClick: after(() => setAdjustRow(g)), primary: !retail },
+              ...(retail ? [{ icon: <PackagePlus size={15} />, label: 'Restock', primary: true, onClick: after(() => navigate(`/purchases?restock=${g.id}`)) }] : []),
+            ] : []}
+          />
+        );
+      })()}
 
       {showModal && (
         <Modal onClose={() => setShowModal(false)}>
@@ -293,13 +363,13 @@ export default function FinishedGoods() {
                 </div>
                 <div className="form-group">
                   <label htmlFor="fg-barcode">Barcode (optional)</label>
-                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <div className="input-with-tools">
                     <input id="fg-barcode" value={form.barcode} onChange={e => setForm(f => ({ ...f, barcode: e.target.value }))} onKeyDown={barcodeKeyDown}
-                           placeholder="Scan the pack, type it, or generate one" style={{ flex: '1 1 12rem', minWidth: 0 }} />
+                           placeholder="Scan the pack, type it, or generate one" />
                     <button type="button" className="btn-secondary btn-sm" onClick={() => setShowScanner(true)} title="Scan with camera"><ScanLine size={14} /> Scan</button>
                     <button type="button" className="btn-secondary btn-sm" onClick={() => setForm(f => ({ ...f, barcode: generateBarcode() }))} title="Make up a code for items with no barcode, then print labels for them"><Wand2 size={14} /> Generate</button>
                   </div>
-                  {retail && <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>With a barcode, the till finds this product the moment you scan it.</small>}
+                  {retail && <small className="form-hint">With a barcode, the till finds this product the moment you scan it.</small>}
                 </div>
                 <div className="grid-2">
                   <div className="form-group">
@@ -312,18 +382,17 @@ export default function FinishedGoods() {
                   <div className="form-group">
                     <label htmlFor="fg-price">Selling price (₦){retail ? '' : ' (optional)'}</label>
                     <NumberInput id="fg-price" value={form.selling_price} placeholder="0" onChange={v => setForm(f => ({ ...f, selling_price: v }))} />
-                    {!retail && <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>Left at 0, production sets it from cost × markup.</small>}
+                    {!retail && <small className="form-hint">Left at 0, production sets it from cost × markup.</small>}
                   </div>
                 </div>
 
-                <hr className="divider" />
-                <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569', marginBottom: '0.5rem' }}>Stock</p>
+                <h3 className="form-section">Stock</h3>
                 {editRow ? (
                   <div className="grid-2">
                     <div className="form-group">
                       <label>In stock{manyBranches ? ` at ${myBranchName}` : ''}</label>
                       <input value={`${qtyHere(editRow).toLocaleString()} ${editRow.unit ?? ''}`} disabled />
-                      <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>
+                      <small className="form-hint">
                         {label(retail,
                           'To change it, use Adjust stock on the list. It records why and what it cost.',
                           'To add stock, use Restock on the list. To correct a count, use Adjust stock.')}
@@ -346,13 +415,13 @@ export default function FinishedGoods() {
                       ) : <div />}
                     </div>
                     {margin !== null ? (
-                      <p style={{ margin: '-0.4rem 0 1rem', fontSize: '0.78rem', fontWeight: 600, color: margin <= 0 ? '#dc2626' : margin < 0.1 ? '#b45309' : '#16a34a' }}>
+                      <p className={`form-note is-${margin <= 0 ? 'bad' : margin < 0.1 ? 'warn' : 'good'}`}>
                         {margin <= 0
                           ? 'This costs you more than it sells for. Check the price.'
                           : `You make ${fmt(Math.round((form.selling_price - form.openingCost) * 100) / 100)} on each one (${Math.round(margin * 100)}% margin).`}
                       </p>
                     ) : (
-                      <p style={{ margin: '-0.4rem 0 1rem', fontSize: '0.72rem', color: '#94a3b8' }}>
+                      <p className="form-note">
                         {retail
                           ? 'Leave both at 0 if the shelf is empty. Stock you buy later goes in through Purchases.'
                           : 'Optional. Leave the cost at 0 to estimate it from the selling price ÷ markup.'}
@@ -371,15 +440,15 @@ export default function FinishedGoods() {
                   </div>
                 )}
 
-                <hr className="divider" />
-                <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569', marginBottom: '0.5rem' }}>Batches and expiry</p>
-                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '0.85rem', cursor: tracking || form.track_batches ? 'pointer' : 'not-allowed', marginBottom: '0.75rem' }}>
-                  <input type="checkbox" style={{ width: 'auto', marginTop: 3 }} checked={form.track_batches}
+                <details className="form-more" open={form.track_batches || !!form.nafdac_no}>
+                <summary>Expiry dates and NAFDAC number</summary>
+                <label className={`form-check${tracking || form.track_batches ? '' : ' is-disabled'}`}>
+                  <input type="checkbox" checked={form.track_batches}
                          disabled={!tracking && !form.track_batches}
                          onChange={e => setForm(f => ({ ...f, track_batches: e.target.checked }))} />
                   <span>
                     Track expiry dates for this product
-                    <small style={{ display: 'block', color: '#94a3b8', fontSize: '0.72rem' }}>
+                    <small className="form-hint">
                       {!tracking
                         ? `Expiry tracking is on the ${planFor('batch_tracking')} plan and above.`
                         : retail
@@ -393,7 +462,7 @@ export default function FinishedGoods() {
                     <div className="form-group">
                       <label htmlFor="fg-shelf">Shelf life (days)</label>
                       <NumberInput id="fg-shelf" value={form.shelf_life_days} placeholder="0" onChange={v => setForm(f => ({ ...f, shelf_life_days: v }))} />
-                      <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>
+                      <small className="form-hint">
                         {retail ? 'Suggests an expiry date when you record a delivery. Leave at 0 to type it each time.' : 'Fills in the expiry date for each batch. 0 to type it each time.'}
                       </small>
                     </div>
@@ -414,21 +483,22 @@ export default function FinishedGoods() {
                     <label>Batch number prefix</label>
                     <input value={form.batch_prefix} maxLength={10} placeholder="e.g. LSOAP"
                            onChange={e => setForm(f => ({ ...f, batch_prefix: e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase() }))} />
-                    <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>
+                    <small className="form-hint">
                       Batches are numbered {(form.batch_prefix || form.name.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'PREFIX')}-YYMMDD-01
                     </small>
                   </div>}
                   <div className="form-group">
                     <label htmlFor="fg-nafdac">NAFDAC Reg. No. (optional)</label>
                     <input id="fg-nafdac" value={form.nafdac_no} maxLength={30} placeholder="e.g. A1-1234" onChange={e => setForm(f => ({ ...f, nafdac_no: e.target.value }))} />
-                    <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>{retail ? 'For food, drinks, drugs and cosmetics.' : 'Printed on batch labels.'}</small>
+                    <small className="form-hint">{retail ? 'For food, drinks, drugs and cosmetics.' : 'Printed on batch labels.'}</small>
                   </div>
                 </div>
 
+                </details>
+
                 {schemaHasEinvoiceFields && (
-                  <>
-                    <hr className="divider" />
-                    <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569', marginBottom: '0.5rem' }}>E-invoicing (NRS)</p>
+                  <details className="form-more" open={!!form.tax_category || !!form.classification_code}>
+                    <summary>E-invoicing (NRS)</summary>
                     <div className="grid-2">
                       <div className="form-group">
                         <label>Tax category</label>
@@ -439,7 +509,7 @@ export default function FinishedGoods() {
                         <input value={form.classification_code} onChange={e => setForm(f => ({ ...f, classification_code: e.target.value }))} placeholder="Product/service code" />
                       </div>
                     </div>
-                  </>
+                  </details>
                 )}
 
                 {editRow && <ProductUnitsSection productKind="finished_good" productId={editRow.id} baseUnitLabel={form.unit} />}

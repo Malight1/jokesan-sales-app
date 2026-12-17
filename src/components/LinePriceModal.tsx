@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import Modal from './Modal';
 import NumberInput from './NumberInput';
+import { pluralUnit } from '../lib/units';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
@@ -31,7 +32,7 @@ export default function LinePriceModal({ productName, qty, unit, currentPrice, l
       </div>
       <div className="modal-body">
         <p style={{ fontSize: '0.82rem', color: '#64748b', marginBottom: '1rem' }}>
-          List price {fmt(listPrice)}{unit ? ` per ${unit}` : ''} · {qty} {unit ?? 'unit'}{qty !== 1 ? 's' : ''}
+          List price {fmt(listPrice)}{unit ? ` per ${unit}` : ''} · {qty} {pluralUnit(unit || 'unit', qty)}
         </p>
         <div className="form-group">
           <label>Price to charge (₦)</label>

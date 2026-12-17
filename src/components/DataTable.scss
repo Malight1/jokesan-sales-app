@@ -52,7 +52,10 @@
 
   th.align-right, td.align-right { text-align: right; }
   th.align-center, td.align-center { text-align: center; }
-  th.align-right .th-inner { justify-content: flex-end; }
+  // Must outrank `th.sortable .th-inner` above, or every sortable money
+  // column's heading sits left while its numbers sit right.
+  table th.align-right .th-inner, table th.sortable.align-right .th-inner { justify-content: flex-end; }
+  table th.sortable.align-center .th-inner { justify-content: center; }
 
   .dt-actions {
     white-space: nowrap;
@@ -150,5 +153,38 @@
     height: 1px;
     background: $gray-200;
     margin: 0.3rem 0.2rem;
+  }
+}
+
+// Rows that open something: the whole row is the target.
+tbody tr.is-clickable {
+  cursor: pointer;
+  &:focus-visible { outline: none; box-shadow: inset 3px 0 0 $primary; background: $primary-light; }
+  @media (hover: hover) { &:hover { background: $gray-50; } }
+}
+
+// Compact phone list (see mobileRow). Hidden on wider screens.
+.dt-mlist { display: none; }
+@media (max-width: 768px) {
+  .table-wrapper.has-mlist { display: none; }
+  .dt-mlist {
+    display: block; list-style: none; margin: 0; padding: 0;
+    background: $white; border: 1px solid $gray-200; border-radius: $radius-lg; overflow: hidden;
+    > li + li { border-top: 1px solid $gray-100; }
+  }
+  .dt-mrow {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.75rem;
+    width: 100%; min-height: 60px; padding: 0.7rem 0.9rem;
+    border: none; background: none; text-align: left; font: inherit; color: inherit;
+    cursor: pointer;
+    &:focus-visible { outline: none; box-shadow: inset 0 0 0 2px $primary; }
+    &:active { background: $gray-50; }
+  }
+  .dt-m-main { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0;
+    strong { font-weight: 600; color: $gray-900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small { font-size: $font-size-xs; color: $gray-500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+  .dt-m-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.15rem; text-align: right;
+    small { font-size: $font-size-xs; color: $gray-500; }
   }
 }

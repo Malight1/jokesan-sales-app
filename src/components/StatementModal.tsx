@@ -134,8 +134,8 @@ export default function StatementModal({ customerId, customerName, phone, onClos
         )}
       </div>
       <div className="modal-footer">
-        <button type="button" className="btn-secondary" onClick={pdf} disabled={!st}><FileDown size={16} /> Download PDF</button>
-        <button type="button" className="btn-primary" onClick={whatsapp} disabled={!st}><MessageCircle size={16} /> Send on WhatsApp</button>
+        <button type="button" className="btn-ghost" onClick={whatsapp} disabled={!st}><MessageCircle size={16} /> Send on WhatsApp</button>
+        <button type="button" className="btn-primary" onClick={pdf} disabled={!st}><FileDown size={16} /> Download PDF</button>
       </div>
     </Modal>
   );

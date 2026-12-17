@@ -1,0 +1,12 @@
+@use '../styles/variables' as *;
+
+.plan-tag {
+  display: inline-flex; align-items: center; gap: 0.25rem; flex: none;
+  margin-left: auto; padding: 0.12rem 0.45rem; border-radius: $radius-full;
+  font-size: 0.66rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.01em; white-space: nowrap;
+  &.is-light { background: $primary-light; color: $primary; }
+  &.is-light.is-trial { background: #fef3c7; color: #92400e; }
+  &.is-dark { background: rgba(255, 255, 255, 0.08); color: #cbd5e1; }
+  &.is-dark.is-trial { background: rgba(251, 191, 36, 0.14); color: #fcd34d; }
+}
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

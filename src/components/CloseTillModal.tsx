@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
-import { Printer, MessageCircle } from 'lucide-react';
+import { Printer } from 'lucide-react';
 import Modal from './Modal';
 import { ErrorState } from './DataStates';
 import NumberInput from './NumberInput';
 import { shifts as shiftsApi, tillPayments, ShiftReport } from '../lib/api';
-import { NOTE_VALUES, printHtml, zReportHtml, zReportText, getReceiptWidth } from '../lib/receipt';
-import { whatsappLink } from '../lib/whatsapp';
+import { NOTE_VALUES, printHtml, zReportHtml, getReceiptWidth } from '../lib/receipt';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
@@ -71,10 +70,7 @@ export default function CloseTillModal({ onClose, onDone }: { onClose: () => voi
           </p>
           <div className="till-z-actions">
             <button type="button" className="btn-secondary" onClick={() => printHtml(zReportHtml(z, getReceiptWidth()))}>
-              <Printer size={16} aria-hidden="true" /> Print Z report
-            </button>
-            <button type="button" className="btn-secondary" onClick={() => window.open(whatsappLink(null, zReportText(z)), '_blank')}>
-              <MessageCircle size={16} aria-hidden="true" /> Send on WhatsApp
+              <Printer size={16} aria-hidden="true" /> Print or save PDF
             </button>
           </div>
         </div>

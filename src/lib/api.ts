@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import type { SalePayment } from './paidBy';
 
 // ============================================================
 // Typed data-access layer. Every page talks to the backend
@@ -400,13 +401,21 @@ export interface SaleBalance {
   total_amount: number; amount_paid: number; balance: number; voided: boolean; created_at: string;
   due_date?: string | null; opening_amount?: number;
 }
+/** A bank or wallet account a till transfer can go into (no balances). */
+export interface TillAccount { id: string; name: string; kind: 'bank' | 'wallet'; bank_name: string | null; account_number: string | null; is_default: boolean }
+
 export const sales = {
+  // The business's bank accounts, for "Transfer into" at the till (0074).
+  transferAccounts: () => rpc<TillAccount[]>('till_transfer_accounts').then(r => r ?? []),
   list: () => runAll<SalesOrder>((f, t) => supabase.from('sales_orders').select('*').order('transaction_date', { ascending: false }).range(f, t)),
   // Just the money columns, for customer balances and statements.
   balances: () => runAll<SaleBalance>((f, t) => supabase.from('sales_orders')
     .select('*')
     .order('transaction_date', { ascending: false }).range(f, t)),
   detail: (id: string) => run<any>(supabase.from('sales_orders').select('*, sale_items(*), sale_payments(*)').eq('id', id).single()),
+  // Every payment's method and amount, for "Paid by" on the Sales report.
+  payments: () => runAll<SalePayment>((f, t) => supabase.from('sale_payments')
+    .select('sales_order_id, amount_paid, payment_type_id').order('created_at').range(f, t)),
   // Look a sale up by its invoice number, for the POS "Returns" counter.
   // RLS already limits a cashier to their own branch's sales.
   findByDocNo: async (docNo: string): Promise<SalesOrder | null> => {
@@ -441,6 +450,9 @@ export const sales = {
     // Split payment (migration 0066): two to four methods that add up to
     // the whole total. When given, paymentTypeId/amountPaid are ignored.
     payments?: { payment_type_id: string; amount: number }[];
+    // Which bank account a transfer went into (0074). Filed after the sale
+    // is saved; travels with the offline queue so a synced sale keeps it.
+    transferAccountId?: string | null;
   }) => approvalArgs(params.approval).then(approval => params.payments && params.payments.length >= 2
     ? rpc<string>('create_sale_split', {
       p_customer: params.customerId, p_date: params.date,
@@ -456,7 +468,13 @@ export const sales = {
       ...(params.branchId ? { p_branch: params.branchId } : {}),
       ...(params.orderDiscount ? { p_order_discount: params.orderDiscount } : {}),
       ...approval,
-    })),
+    })).then(async id => {
+      // The sale is saved either way; the account only moves the money in Bank & Cash.
+      if (id && params.transferAccountId) {
+        await rpcVoid('set_sale_transfer_account', { p_sale: id, p_account: params.transferAccountId }).catch(() => {});
+      }
+      return id;
+    }),
   addPayment: (saleId: string, amount: number, paymentTypeId: string | null, reference?: string, notes?: string) =>
     rpcVoid('record_sale_payment', {
       p_sale: saleId, p_amount: amount, p_payment_type: paymentTypeId,
@@ -805,6 +823,11 @@ export const stock = {
     }),
   movements: (limit = 200) =>
     run<StockMovement[]>(supabase.from('stock_movements').select('*').order('created_at', { ascending: false }).limit(limit)),
+  // One item's recent history, for its product card.
+  movementsFor: (kind: 'material' | 'finished_good', productId: string, limit = 15) =>
+    run<StockMovement[]>(supabase.from('stock_movements').select('*')
+      .eq('product_kind', kind).eq('product_id', productId)
+      .order('created_at', { ascending: false }).limit(limit)),
 };
 
 // ============================================================
@@ -1803,9 +1826,9 @@ export const support = {
 // Free is where a trial lands if nobody pays, so it has to be useful on
 // its own; Growth is the first paid step.
 export const PLANS = [
-  { id: 'free',     name: 'Free',     price: 0,     users: 1,  blurb: 'The owner, one shop', features: ['Point of sale that works offline', 'Stock and real profit', 'Invoices and WhatsApp receipts', 'Import from Excel or CSV', 'VAT', 'Profit & Loss, sales and stock reports', '50 products, 100 sales a month', 'Owner only, 1 branch'] },
-  { id: 'growth',   name: 'Growth',   price: 5500,  users: 5,  blurb: 'A growing team', features: ['Everything in Free, with no product or sales limits', 'WhatsApp debt reminders', 'Debtors by how late, customer statements', 'Repeat expenses', 'Batch & expiry tracking (NAFDAC)', 'Price lists & discounts', 'Quotes, purchase orders & deliveries', 'Smart reorder suggestions', 'Ask ProfixBook: 20 questions a month', '5 users, up to 3 branches'] },
-  { id: 'business', name: 'Business', price: 16500, users: 15, blurb: 'Branches and full accounts', features: ['Everything in Growth', 'Unlimited branches', '15 staff accounts', 'Bank & Cash, cash flow and balance sheet', 'Bank statement checking', 'Accountant pack', 'Priority WhatsApp support', 'Ask ProfixBook: 100 questions a month', 'Automatic payment confirmation', 'Custom fields & e-invoicing readiness'] },
+  { id: 'free',     name: 'Free',     price: 0,     users: 1,  blurb: 'The owner, one shop', features: ['Point of sale that works offline', 'Stock and real profit', 'PDF invoices and receipts', 'Import from Excel or CSV', 'VAT', 'Profit & Loss, sales and stock reports', '50 products, 100 sales a month', 'Owner only, 1 branch'] },
+  { id: 'growth',   name: 'Growth',   price: 5500,  users: 5,  blurb: 'A growing team', features: ['Everything in Free, with no product or sales limits', 'Payment reminders to debtors', 'Debtors by how late, customer statements', 'Repeat expenses', 'Batch & expiry tracking (NAFDAC)', 'Price lists & discounts', 'Quotes, purchase orders & deliveries', 'Smart reorder suggestions and days of stock left', 'Monday brief: what to do this week', 'Ask ProfixBook: 20 questions a month', '5 users, up to 3 branches'] },
+  { id: 'business', name: 'Business', price: 16500, users: 15, blurb: 'Branches and full accounts', features: ['Everything in Growth', 'Unlimited branches', '15 staff accounts', 'Bank & Cash, cash flow and balance sheet', 'Bank statement checking', 'Bank check: problems explained in plain words', 'Cash ahead: can I afford it?', 'Financial Passport for lenders', 'Accountant pack', 'Priority WhatsApp support', 'Ask ProfixBook: 100 questions a month', 'Automatic payment confirmation', 'Custom fields & e-invoicing readiness'] },
 ] as const;
 
 /** The plans you pay for (Free has no checkout). */

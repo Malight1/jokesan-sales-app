@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { FileText, CheckCircle2, XCircle, Send } from 'lucide-react';
+import PlanLock from '../components/PlanLock';
+import { hasFeature } from '../lib/features';
 import {
   deliveries as deliveriesApi, sales as salesApi, customers as customersApi, finishedGoods as goodsApi, branding,
   Delivery, DeliveryStatus, SalesOrder, Customer, FinishedGood,
@@ -80,6 +82,15 @@ export default function Deliveries() {
     { icon: <XCircle size={15} />, label: 'Mark failed', onClick: setFailFor, show: d => d.status === 'pending' || d.status === 'dispatched', variant: 'danger' },
   ];
 
+  if (!hasFeature(tenant, 'deliveries')) return (
+    <div>
+      <div className="page-header"><div className="page-title"><h1>Deliveries</h1><p>Waybills and delivery status</p></div></div>
+      <PlanLock feature="deliveries" title="Know where every delivery is" preview="list"
+        points={['Waybills and delivery notes as a PDF', 'Mark goods sent, delivered or failed', 'See what is still on the road at a glance']}>
+        <p>Track what happens after goods leave your shop.</p>
+      </PlanLock>
+    </div>
+  );
   if (loading) return <Loading label="Loading deliveries…" />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
 

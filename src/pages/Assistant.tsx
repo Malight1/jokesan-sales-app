@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Send, Sparkles } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { assistant as assistantApi, AssistantQuota } from '../lib/api';
 import { useQuery } from '../lib/hooks';
-import { planFor } from '../lib/features';
+import PlanLock from '../components/PlanLock';
 import { Loading } from '../components/DataStates';
 import MiniMarkdown from '../lib/miniMarkdown';
 import './Assistant.scss';
@@ -46,13 +46,12 @@ export default function Assistant() {
 
   if (quota && !quota.enabled) {
     return (
-      <div className="card" style={{ maxWidth: 520, textAlign: 'center', padding: '2.5rem 1.5rem', margin: '2rem auto' }}>
-        <Sparkles size={26} color="#2563eb" style={{ marginBottom: '0.5rem' }} />
-        <h3 style={{ marginBottom: '0.35rem' }}>Ask ProfixBook</h3>
-        <p style={{ color: '#64748b', fontSize: '0.875rem' }}>
-          Ask plain questions about your own sales, stock, profit and reorder needs, answered from your real
-          data. Included on the {planFor('assistant')} plan (20 questions a month) and Business (100).
-        </p>
+      <div>
+        <div className="page-header"><div className="page-title"><h1>Ask ProfixBook</h1><p>Plain answers from your own records</p></div></div>
+        <PlanLock feature="assistant" title="Ask your business a question" preview="chat"
+          points={['Answers from your real sales, stock and profit', 'Ask what to reorder, what sells, who owes you', '20 questions a month on Growth, 100 on Business']}>
+          <p>Type a question the way you would ask your manager.</p>
+        </PlanLock>
       </div>
     );
   }
@@ -107,7 +106,7 @@ export default function Assistant() {
               autoFocus
             />
           </div>
-          <button className="btn-primary" type="submit" disabled={asking || outOfQuestions || !input.trim()}>
+          <button className="btn-primary" type="submit" aria-label="Ask" title="Ask" disabled={asking || outOfQuestions || !input.trim()}>
             <Send size={15} />
           </button>
         </form>

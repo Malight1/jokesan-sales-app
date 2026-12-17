@@ -29,3 +29,5 @@ yarn-error.log*
 
 # brag output
 /brag-output*
+supabase/demo_accounts.sql
+/profixbook-90s-pack

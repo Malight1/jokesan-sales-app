@@ -64,8 +64,9 @@ export default function CashAhead() {
   if (!allowed) return (
     <div className="ca">
       {header}
-      <PlanLock feature="cash_forecast" title="Cash ahead">
-        <p>See your bank and cash balance week by week for the next 3 months, worked out from your own sales, debts, bills and repeat costs. Then ask "can I afford it?" before you take a loan, hire someone or make a big buy.</p>
+      <PlanLock feature="cash_forecast" title="Know if you can afford it, before you spend" preview="cash"
+        points={['Your cash, week by week, for the next 3 months', 'Try a loan, a new hire or a big buy and see the effect', 'A plain yes or no, with the week you would run short']}>
+        <p>Worked out from your own sales, debts, bills and repeat costs.</p>
       </PlanLock>
     </div>
   );

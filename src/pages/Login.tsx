@@ -170,8 +170,9 @@ export default function Login() {
           )}
 
           <div className="form-group">
-            <label>Email</label>
-            <input type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@company.com" autoComplete="email" />
+            <label htmlFor="auth-email">Email</label>
+            {/* "username" + name/id is what Chrome and other password managers look for to offer "Save password". */}
+            <input id="auth-email" name="email" type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@company.com" autoComplete="username" />
           </div>
           {mode !== 'forgot' && (
             <div className="form-group">
@@ -182,7 +183,7 @@ export default function Login() {
                 )}
               </div>
               <div className="auth-password">
-                <input id="auth-password" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
+                <input id="auth-password" name="password" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
                   required minLength={mode === 'signup' ? 8 : undefined} placeholder="••••••••" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
                 <button type="button" className="auth-password-toggle" onClick={() => setShowPassword(v => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}>

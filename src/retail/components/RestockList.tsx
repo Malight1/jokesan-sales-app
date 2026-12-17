@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, XCircle, PackageSearch, CheckCircle2 } from 'lucide-react';
 import { DashboardSummary } from '../../lib/api';
 import { count } from '../../pages/Dashboard';
+import { pluralUnit } from '../../lib/units';
 
 const num = (n: unknown) => Number(n) || 0;
 
@@ -37,7 +38,7 @@ export default function RestockList({ d }: { d: DashboardSummary }) {
         <ul className="rt-list">
           {items.slice(0, 8).map((i, k) => {
             const out = num(i.qty) <= 0;
-            const unit = i.unit ? ` ${i.unit}` : '';
+            const unit = (n: number) => (i.unit ? ` ${pluralUnit(i.unit, n)}` : '');
             return (
               <li key={`${i.name}-${i.branch ?? ''}-${k}`}>
                 <div className="rt-list-main">
@@ -48,10 +49,10 @@ export default function RestockList({ d }: { d: DashboardSummary }) {
                     </span>
                     {i.name}
                   </span>
-                  <span className="rt-list-meta">Reorder at {count(i.min)}{unit}</span>
+                  <span className="rt-list-meta">Reorder at {count(i.min)}{unit(num(i.min))}</span>
                 </div>
                 <div className="rt-list-end">
-                  <span className={`rt-chip ${out ? 'bad' : 'warn'}`}>{out ? 'None left' : `${count(i.qty)}${unit} left`}</span>
+                  <span className={`rt-chip ${out ? 'bad' : 'warn'}`}>{out ? 'None left' : `${count(i.qty)}${unit(num(i.qty))} left`}</span>
                   <Link to="/purchases" className="rt-btn rt-btn-ghost rt-btn-sm">Buy</Link>
                 </div>
               </li>

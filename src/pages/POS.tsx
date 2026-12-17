@@ -1,13 +1,14 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2, FileText, MessageCircle, X, CloudOff, ScanLine,
-  Calculator, Delete, Undo2, Tag, ChevronUp, UserRound, AlertTriangle, PauseCircle, PlayCircle, Printer, HelpCircle,
+  Calculator, Delete, Undo2, Tag, ChevronUp, UserRound, PauseCircle, PlayCircle, Printer, HelpCircle,
   Banknote, Landmark, CreditCard, Clock3, Wallet, ShieldCheck, Share2,
+  Copy,
 } from 'lucide-react';
 import {
   sales as salesApi, finishedGoods as goodsApi, customers as customersApi, lookups, branding, stock, pricing, productUnits,
   FinishedGood, Customer, Lookup, StockLevel, SalesOrder, PriceList, PriceListItem, CustomerType, ProductUnit,
-  customFieldDefs, CustomFieldDef, payments as paymentsApi, tillPayments, TillPayment, PaymentProvider, IntegrationStatus,
+  customFieldDefs, CustomFieldDef, payments as paymentsApi, tillPayments, TillPayment, PaymentProvider, IntegrationStatus, TillAccount,
 } from '../lib/api';
 import { useQuery } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
@@ -37,6 +38,7 @@ import { Link } from 'react-router-dom';
 import LinePriceModal from '../components/LinePriceModal';
 import TillHeader from '../components/TillHeader';
 import OpenTillScreen from '../components/OpenTillScreen';
+import TillProductList from '../components/TillProductList';
 import { useTillGate } from '../lib/useTillGate';
 import { ReturnModal } from './Sales';
 import './POS.scss';
@@ -71,21 +73,6 @@ function quickPartOptions(total: number): number[] {
   if (total <= 0) return [];
   const half = Math.round(total * 0.5 / 50) * 50;
   return half > 0 && half < total ? [half] : [];
-}
-
-// No product photos exist, so each product gets a stable coloured initials
-// swatch instead: something to recognise at a glance on a busy counter
-// without reading every name. Restrained palette, same colour every time.
-const SWATCH_HUES = [214, 162, 26, 262, 340, 88, 190, 44];
-function swatch(name: string): React.CSSProperties {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  const hue = SWATCH_HUES[h % SWATCH_HUES.length];
-  return { background: `hsl(${hue} 70% 93%)`, color: `hsl(${hue} 55% 30%)` };
-}
-function initials(name: string): string {
-  const words = name.split(/[\s-]+/).filter(w => /^[A-Za-z]/.test(w));
-  return ((words[0]?.[0] ?? name[0] ?? '?') + (words[1]?.[0] ?? '')).toUpperCase();
 }
 
 // On-screen numeric pad — for tablet/touchscreen counters with no physical
@@ -145,6 +132,12 @@ export default function POS() {
   // confirmed payment whose sale still has to be finished (e.g. a PIN).
   const integQ = useQuery<IntegrationStatus | null>(() => paymentsApi.integrationStatus().catch(() => null), [], { cacheKey: 'pos-integration' });
   const liveProviders = (integQ.data?.providers ?? []).filter(p => p.status === 'live');
+  // The bank accounts the owner added under Bank & Cash (0074), so the
+  // cashier can pick which one the customer paid into and read out its number.
+  const acctQ = useQuery<TillAccount[]>(() => salesApi.transferAccounts().catch(() => []), [], { cacheKey: 'pos-transfer-accounts' });
+  const bankAccounts = acctQ.data ?? [];
+  const [transferAcctId, setTransferAcctId] = useState('');
+  const transferAcct = bankAccounts.find(a => a.id === transferAcctId) ?? bankAccounts[0] ?? null;
   const [confirmedVia, setConfirmedVia] = useState<PaymentProvider | null>(null);
   const [waiting, setWaiting] = useState<TillPayment | null>(null);
   const [paidTill, setPaidTill] = useState<TillPayment | null>(null);
@@ -239,6 +232,11 @@ export default function POS() {
   const [held, setHeld] = useState<HeldSale[]>(() => listHeld(tenant?.id, myBranchId));
   const [showHeld, setShowHeld] = useState(false);
   const [armDiscard, setArmDiscard] = useState<string | null>(null);
+  // Payment is its own step (like Square or Shopify POS): the sale side only
+  // lists what's being bought, and Charge opens this.
+  const [payOpen, setPayOpen] = useState(false);
+  const [askHold, setAskHold] = useState(false);
+  const [askResume, setAskResume] = useState<HeldSale | null>(null);
   useEffect(() => { setHeld(listHeld(tenant?.id, myBranchId)); }, [tenant?.id, myBranchId]);
   useEffect(() => {
     if (!armDiscard) return;
@@ -266,6 +264,34 @@ export default function POS() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goods, q, here, levelsQ.data]);
   const firstSellable = filtered.find(g => avail(g) > 0);
+  // A shop with thousands of products never sees all of them at once.
+  // Before anyone types, the list shows quick picks: the items this till
+  // sells most (counted on this device), topped up with in-stock items.
+  // Typing or scanning finds anything else. Small shops just see it all.
+  const SHOW_ALL_UNDER = 30, QUICK_PICKS = 12, RESULTS_CAP = 50;
+  const picksKey = `pb-till-picks:${tenant?.id ?? ''}`;
+  const [picks, setPicks] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem(picksKey) || '{}'); } catch { return {}; }
+  });
+  const notePick = (id: string) => setPicks(prev => {
+    const next = { ...prev, [id]: (prev[id] ?? 0) + 1 };
+    try { localStorage.setItem(picksKey, JSON.stringify(next)); } catch { /* storage full: picks just don't persist */ }
+    return next;
+  });
+  const browsing = !q && goods.length > SHOW_ALL_UNDER;
+  const shown = useMemo(() => {
+    if (q) return filtered.slice(0, RESULTS_CAP);
+    if (!browsing) return filtered;
+    return filtered.filter(g => avail(g) > 0)
+      .map((g, i) => ({ g, i, n: picks[g.id] ?? 0 }))
+      .sort((a, b) => b.n - a.n || a.i - b.i)
+      .slice(0, QUICK_PICKS)
+      .map(x => x.g);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtered, q, browsing, picks]);
+  // Arrow keys from the search box walk the list; Enter adds that row.
+  const [activeIdx, setActiveIdx] = useState(-1);
+  useEffect(() => { setActiveIdx(-1); }, [q]);
   const inCart = useMemo(() => new Map(cart.map(l => [l.good.id, l.qty])), [cart]);
 
   const itemCount = cart.reduce((s, l) => s + l.qty, 0);
@@ -332,6 +358,7 @@ export default function POS() {
         : [...c, { good: g, qty: nextQty, unitPrice: resolvedPrice(g, nextQty) }];
     });
     bump(g.id);
+    notePick(g.id);
   };
 
   // A barcode, from the camera or from a USB scanner typing into search.
@@ -359,7 +386,15 @@ export default function POS() {
   // sellable match, which the hint under the field names beforehand.
   const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') { setSearch(''); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!shown.length) return;
+      setActiveIdx(i => e.key === 'ArrowDown' ? Math.min(shown.length - 1, i + 1) : Math.max(0, i - 1));
+      return;
+    }
     if (e.key !== 'Enter') return;
+    const picked = activeIdx >= 0 ? shown[activeIdx] : null;
+    if (picked) { e.preventDefault(); if (avail(picked) > 0) addToCart(picked); return; }
     const code = search.trim();
     if (!code) return;
     e.preventDefault();
@@ -386,6 +421,7 @@ export default function POS() {
     setConfirmedVia(null); setPaidTill(null);
     setCart([]); setCustomerId(''); setTendered(0); setPayMode('full'); setPayTypeId(defaultPayId); setSplit(null);
     setShowKeypad(false); setOrderDiscount(0); setShowOrderDiscount(false); setConfirmClear(false); setCartOpen(false);
+    setPayOpen(false);
   };
 
   // Emptying a full cart is one stray tap otherwise: the first tap arms,
@@ -457,6 +493,10 @@ export default function POS() {
     ...(orderDiscount > 0 ? { orderDiscount } : {}),
     ...(approval ? { approval } : {}),
     ...(splitParts ? { payments: splitParts.map(p => ({ payment_type_id: p.payTypeId, amount: r2(p.amount) })) } : {}),
+    // Which bank account the transfer went into, when it isn't a confirmed one.
+    ...(transferAcct && !confirmedVia && payMode !== 'credit'
+      && (payTypeId === manualTransferId || splitParts?.some(p => p.payTypeId === manualTransferId))
+      ? { transferAccountId: transferAcct.id } : {}),
   });
 
   // Turning split on starts with Cash and Transfer (or the first two
@@ -544,16 +584,21 @@ export default function POS() {
     if (!tenant?.id || cart.length === 0) return;
     setHeld(holdSale(tenant.id, myBranchId, snapshotCurrent()));
     clearSale();
+    setAskHold(false);
     toast.success('Sale held. Serve the next customer, then tap Held to pick it up again.');
     searchRef.current?.focus();
   };
 
   // Resuming while another sale is on the till holds that one first, so
   // nothing is ever lost by switching between customers.
-  const resumeHeld = (h: HeldSale) => {
+  // `current` says what happens to a sale already on the till: held, or
+  // cancelled. The cashier chooses in the confirm box; two sales never mix.
+  const resumeHeld = (h: HeldSale, current: 'hold' | 'cancel' = 'hold') => {
     if (!tenant?.id) return;
     let list = removeHeld(tenant.id, myBranchId, h.id);
-    const swapped = cart.length > 0;
+    const cancelled = cart.length > 0 && current === 'cancel';
+    const swapped = cart.length > 0 && current === 'hold';
+    setAskResume(null); setPayOpen(false);
     if (swapped) list = holdSale(tenant.id, myBranchId, snapshotCurrent());
     setHeld(list);
 
@@ -579,7 +624,7 @@ export default function POS() {
     else if (changes) toast.error(`Resumed ${h.label}'s sale. ${changes}`);
     else {
       const by = heldByLabel(h, profile?.id);
-      toast.success(`Resumed ${h.label}'s sale${by && by !== 'you' ? `, held by ${by}` : ''}.${swapped ? ' The one you were on is now held.' : ''}`);
+      toast.success(`Resumed ${h.label}'s sale${by && by !== 'you' ? `, held by ${by}` : ''}.${swapped ? ' The one you were on is now held.' : cancelled ? ' The one you were on was cancelled.' : ''}`);
     }
   };
 
@@ -683,20 +728,45 @@ export default function POS() {
   // Keyboard: "/" jumps to search from anywhere on the till, Ctrl/Cmd+Enter
   // charges. Read through a ref so the listener always sees this render's
   // cart and totals, not the ones from when it was attached.
-  const keysRef = useRef({ charge: () => {}, canCharge: false, busy: false });
+  const keysRef = useRef({ charge: () => {}, canCharge: false, busy: false, payOpen: false, hasItems: false, open: () => {}, scan: (_c: string) => {} });
   keysRef.current = {
     charge: () => (paidTill ? completeTill(paidTill) : confirmedVia ? startTransfer() : checkout()),
     canCharge: (!blocker || !!paidTill) && !checkingOut,
-    busy: !!(done || showScanner || showFindReturn || returnSale || discountLine || needsApproval || showHeld || waiting),
+    busy: !!(done || showScanner || showFindReturn || returnSale || discountLine || needsApproval || showHeld || waiting || askHold || askResume),
+    payOpen,
+    hasItems: cart.length > 0,
+    open: () => setPayOpen(true),
+    scan: (code: string) => { if (!addByCode(code)) toast.error(`No product matches barcode ${code}.`); },
   };
+  // A USB or Bluetooth barcode scanner is a keyboard that types the code
+  // very fast and presses Enter. When the search box has focus it lands
+  // there; anywhere else on the till, this catches the burst so a scan
+  // still adds the item, whatever the cashier last tapped.
+  const scanBuf = useRef({ text: '', at: 0 });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keysRef.current;
       if (k.busy) return;
       const t = e.target as HTMLElement;
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-      if (e.key === '/' && !typing) { e.preventDefault(); searchRef.current?.focus(); }
-      else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && k.canCharge) { e.preventDefault(); k.charge(); }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        if (!k.payOpen) { if (k.hasItems) { e.preventDefault(); k.open(); } }
+        else if (k.canCharge) { e.preventDefault(); k.charge(); }
+        return;
+      }
+      if (typing || k.payOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+      const buf = scanBuf.current;
+      const now = performance.now();
+      if (e.key === 'Enter') {
+        if (buf.text.length >= 4 && now - buf.at < 120) { e.preventDefault(); k.scan(buf.text); }
+        buf.text = '';
+        return;
+      }
+      if (e.key.length === 1) {
+        buf.text = now - buf.at > 60 ? e.key : buf.text + e.key;
+        buf.at = now;
+      }
+      if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -810,8 +880,8 @@ export default function POS() {
           <div className="ps-actions">
             <button className="btn-secondary" onClick={print}><Printer size={16} /> Print receipt</button>
             <button className="btn-secondary" onClick={dl}><FileText size={16} /> Invoice PDF</button>
-            <button className="btn-secondary" onClick={sendWa}><MessageCircle size={16} /> WhatsApp receipt</button>
             {canSharePdf() && <button className="btn-secondary" onClick={sendPdf}><Share2 size={16} /> Send PDF</button>}
+            <button className="btn-ghost" onClick={sendWa}><MessageCircle size={16} /> WhatsApp</button>
           </div>
           <div className="ps-paper" role="group" aria-label="Receipt paper width">
             <span>Receipt paper</span>
@@ -837,8 +907,63 @@ export default function POS() {
     : paidTill ? 'Finish sale (paid)'
     : blocker ?? (payMode === 'credit' ? 'Sell on credit'
       : payMode === 'part' ? `Take ${fmt(paid)} now`
-      : confirmedVia ? 'Show transfer details' : 'Charge');
+      : confirmedVia ? 'Show transfer details' : `Charge ${fmt(total)}`);
   const charge = () => (paidTill ? completeTill(paidTill) : confirmedVia ? startTransfer() : checkout());
+  const customerField = (idp: string) => (
+                <div className="co-field">
+                  <div className="co-label-row">
+                    <label htmlFor={idp}><UserRound size={13} aria-hidden="true" /> Customer</label>
+                    {!newCust && (
+                      <button type="button" className="co-link" onClick={() => setNewCust({ name: '', phone: '', fields: {} })}>
+                        <Plus size={13} aria-hidden="true" /> New customer
+                      </button>
+                    )}
+                  </div>
+                  {newCust ? (
+                    <div className="co-newcust">
+                      <input aria-label="Customer name" placeholder="Name" autoFocus value={newCust.name}
+                             onChange={e => setNewCust(n => n && { ...n, name: e.target.value })}
+                             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveNewCustomer(); } }} />
+                      <input aria-label="Phone number" placeholder="Phone (for WhatsApp)" inputMode="tel" value={newCust.phone}
+                             onChange={e => setNewCust(n => n && { ...n, phone: e.target.value })}
+                             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveNewCustomer(); } }} />
+                      {requiredFields.map(d => {
+                        const value = newCust.fields[d.key] ?? '';
+                        const set = (v: string) => setNewCust(n => n && { ...n, fields: { ...n.fields, [d.key]: v } });
+                        return d.type === 'select' ? (
+                          <select key={d.key} aria-label={d.label} className="co-select" value={value} onChange={e => set(e.target.value)}>
+                            <option value="">{d.label}</option>
+                            {(d.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        ) : (
+                          <input key={d.key} aria-label={d.label} placeholder={d.label} value={value}
+                                 type={d.type === 'date' ? 'date' : 'text'} inputMode={d.type === 'number' ? 'decimal' : undefined}
+                                 onChange={e => set(e.target.value)} />
+                        );
+                      })}
+                      <div className="co-newcust-actions">
+                        <button type="button" className="btn-secondary btn-sm" onClick={() => setNewCust(null)}>Cancel</button>
+                        <button type="button" className="btn-primary btn-sm" disabled={savingCust} onClick={saveNewCustomer}>
+                          {savingCust ? 'Adding…' : 'Add customer'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                  <SearchSelect id={idp} className={needsCustomer ? 'is-needed' : undefined}
+                                value={customerId} onChange={setCustomerId} noun="customer"
+                                emptyLabel="Walk-in customer" searchPlaceholder="Search name, company or phone"
+                                aria-describedby={needsCustomer ? `${idp}-help` : undefined}
+                                options={(custQ.data ?? []).map(c => ({ value: c.id, label: customerLabel(c), hint: c.phone }))}
+                                createLabel={q => q ? `+ Add “${q}” as a new customer` : '+ New customer'}
+                                onCreate={q => { const isPhone = /^[\d\s+-]{5,}$/.test(q); setNewCust({ name: isPhone ? '' : q, phone: isPhone ? q : '', fields: {} }); }} />
+                  )}
+                  {needsCustomer && (
+                    <p id={`${idp}-help`} className="co-help is-warn">
+                      Pick who is buying. An unpaid balance needs a name, or it never shows up under who owes you.
+                    </p>
+                  )}
+                </div>
+  );
 
   return (
     <div className="pos-page">
@@ -856,6 +981,10 @@ export default function POS() {
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 onKeyDown={onSearchKey}
+                role="combobox"
+                aria-expanded="true"
+                aria-controls="till-plist"
+                aria-activedescendant={activeIdx >= 0 && shown[activeIdx] ? `prow-${shown[activeIdx].id}` : undefined}
                 placeholder="Search or scan a barcode"
                 autoFocus
                 autoComplete="off"
@@ -879,43 +1008,28 @@ export default function POS() {
             )}
           </div>
 
-          <p className="pos-hint" aria-live="polite">
+          <div className="pos-hint" aria-live="polite">
             {q
-              ? firstSellable
-                ? <>Press <kbd>Enter</kbd> to add <strong>{firstSellable.name}</strong></>
-                : filtered.length ? 'Everything that matches is out of stock.' : ' '
-              : `${goods.length} product${goods.length === 1 ? '' : 's'}${multi ? ` · stock shown for ${myBranchName}` : ''}`}
-          </p>
+              ? <p>{firstSellable
+                  ? <>Press <kbd>Enter</kbd> to add <strong>{firstSellable.name}</strong></>
+                  : filtered.length ? 'Everything that matches is out of stock.' : ' '}
+                  {filtered.length > RESULTS_CAP && <span className="pos-hint__more">Showing {RESULTS_CAP} of {filtered.length.toLocaleString()}. Keep typing to narrow it down.</span>}
+                </p>
+              : browsing
+                ? <p><strong>Quick picks</strong><span>Your most-sold items. Search or scan to find any of your {goods.length.toLocaleString()} products.</span></p>
+                : <p>{`${goods.length} product${goods.length === 1 ? '' : 's'}${multi ? ` · stock shown for ${myBranchName}` : ''}`}</p>}
+          </div>
 
-          <div className="product-grid">
-            {filtered.map((g, gi) => {
-              const n = avail(g);
-              const out = n <= 0;
-              const low = !out && n <= g.min_stock_level;
-              const count = inCart.get(g.id) ?? 0;
-              const stockText = out ? 'Out of stock' : low ? `Only ${n} left` : `${n} ${multi ? 'here' : 'in stock'}`;
-              return (
-                <button
-                  key={g.id}
-                  className={`ptile${out ? ' is-out' : ''}${count ? ' in-cart' : ''}`}
-                  data-tour={gi === 0 ? 'pos-tile' : undefined}
-                  onClick={() => addToCart(g)}
-                  disabled={out}
-                  aria-label={`${g.name}, ${fmt(resolvedPrice(g, 1))}, ${stockText}${count ? `, ${count} in sale` : ''}`}
-                >
-                  <span className="ptile-top">
-                    <span className="ptile-swatch" style={swatch(g.name)} aria-hidden="true">{initials(g.name)}</span>
-                    {count > 0 && <span className="ptile-count" aria-hidden="true">{count}</span>}
-                  </span>
-                  <span className="ptile-name">{g.name}</span>
-                  <span className="ptile-price">{fmt(resolvedPrice(g, 1))}</span>
-                  <span className={`ptile-stock${out ? ' is-zero' : low ? ' is-low' : ''}`}>
-                    {(out || low) && <AlertTriangle size={11} aria-hidden="true" />}{stockText}
-                  </span>
-                </button>
-              );
-            })}
-            {filtered.length === 0 && (
+          <TillProductList
+            items={shown}
+            avail={avail}
+            priceOf={g => resolvedPrice(g, 1)}
+            inCart={inCart}
+            onAdd={addToCart}
+            activeIndex={activeIdx}
+            where={multi ? 'here' : 'in stock'}
+            fmt={fmt}
+            empty={
               <div className="pos-noresults">
                 {goods.length === 0
                   ? <p>No products yet. Add some under Products, then they appear here.</p>
@@ -924,8 +1038,8 @@ export default function POS() {
                       <button type="button" className="btn-secondary btn-sm" onClick={() => { setSearch(''); searchRef.current?.focus(); }}>Clear search</button>
                     </>}
               </div>
-            )}
-          </div>
+            }
+          />
         </section>
 
         {/* ---------------- current sale ---------------- */}
@@ -935,7 +1049,7 @@ export default function POS() {
             <h2>Current sale{multi ? <small> · {myBranchName}</small> : null}</h2>
             {itemCount > 0 && <span className="cart-count">{itemCount} item{itemCount === 1 ? '' : 's'}</span>}
             {cart.length > 0 && (
-              <button type="button" className="cart-hold" onClick={holdCurrent}
+              <button type="button" className="cart-hold" onClick={() => setAskHold(true)}
                       title="Hold this sale and serve the next customer" aria-label="Hold this sale">
                 <PauseCircle size={15} aria-hidden="true" /><span>Hold</span>
               </button>
@@ -951,6 +1065,8 @@ export default function POS() {
               </button>
             )}
           </header>
+
+          {cart.length > 0 && <div className="cart-cust">{customerField('pos-customer')}</div>}
 
           <div className="cart-lines" ref={linesRef}>
             {cart.length === 0 ? (
@@ -1005,11 +1121,8 @@ export default function POS() {
           </div>
 
           {cart.length > 0 && (
-            <>
-              <div className="cart-checkout">
-                {/* The total itself lives in the pinned footer; this is only
-                    the breakdown behind it, when there is one. */}
-                {(totalDiscount > 0 || vatRate > 0 || tiersEnabled) && <div className="co-totals">
+            <div className="co-foot">
+              {(totalDiscount > 0 || vatRate > 0 || tiersEnabled) && <div className="co-totals">
                   {(totalDiscount > 0 || vatRate > 0) && (
                     <div className="co-row"><span>Subtotal</span><span>{fmt(cartSubtotal)}</span></div>
                   )}
@@ -1034,62 +1147,42 @@ export default function POS() {
                     </button>
                   ))}
                 </div>}
+              <div className="co-sum">
+                <span>Total</span>
+                <strong>{fmt(total)}</strong>
+              </div>
+              <button className="checkout-btn" onClick={() => setPayOpen(true)} data-tour="pos-pay">
+                <span>Charge {fmt(total)}</span>
+                <kbd>Ctrl ↵</kbd>
+              </button>
+            </div>
+          )}
+        </section>
 
-                <div className="co-field">
-                  <div className="co-label-row">
-                    <label htmlFor="pos-customer"><UserRound size={13} aria-hidden="true" /> Customer</label>
-                    {!newCust && (
-                      <button type="button" className="co-link" onClick={() => setNewCust({ name: '', phone: '', fields: {} })}>
-                        <Plus size={13} aria-hidden="true" /> New customer
-                      </button>
-                    )}
-                  </div>
-                  {newCust ? (
-                    <div className="co-newcust">
-                      <input aria-label="Customer name" placeholder="Name" autoFocus value={newCust.name}
-                             onChange={e => setNewCust(n => n && { ...n, name: e.target.value })}
-                             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveNewCustomer(); } }} />
-                      <input aria-label="Phone number" placeholder="Phone (for WhatsApp)" inputMode="tel" value={newCust.phone}
-                             onChange={e => setNewCust(n => n && { ...n, phone: e.target.value })}
-                             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveNewCustomer(); } }} />
-                      {requiredFields.map(d => {
-                        const value = newCust.fields[d.key] ?? '';
-                        const set = (v: string) => setNewCust(n => n && { ...n, fields: { ...n.fields, [d.key]: v } });
-                        return d.type === 'select' ? (
-                          <select key={d.key} aria-label={d.label} className="co-select" value={value} onChange={e => set(e.target.value)}>
-                            <option value="">{d.label}</option>
-                            {(d.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
-                          </select>
-                        ) : (
-                          <input key={d.key} aria-label={d.label} placeholder={d.label} value={value}
-                                 type={d.type === 'date' ? 'date' : 'text'} inputMode={d.type === 'number' ? 'decimal' : undefined}
-                                 onChange={e => set(e.target.value)} />
-                        );
-                      })}
-                      <div className="co-newcust-actions">
-                        <button type="button" className="btn-secondary btn-sm" onClick={() => setNewCust(null)}>Cancel</button>
-                        <button type="button" className="btn-primary btn-sm" disabled={savingCust} onClick={saveNewCustomer}>
-                          {savingCust ? 'Adding…' : 'Add customer'}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                  <SearchSelect id="pos-customer" className={needsCustomer ? 'is-needed' : undefined}
-                                value={customerId} onChange={setCustomerId} noun="customer"
-                                emptyLabel="Walk-in customer" searchPlaceholder="Search name, company or phone"
-                                aria-describedby={needsCustomer ? 'pos-customer-help' : undefined}
-                                options={(custQ.data ?? []).map(c => ({ value: c.id, label: customerLabel(c), hint: c.phone }))}
-                                createLabel={q => q ? `+ Add “${q}” as a new customer` : '+ New customer'}
-                                onCreate={q => { const isPhone = /^[\d\s+-]{5,}$/.test(q); setNewCust({ name: isPhone ? '' : q, phone: isPhone ? q : '', fields: {} }); }} />
-                  )}
-                  {needsCustomer && (
-                    <p id="pos-customer-help" className="co-help is-warn">
-                      Pick who is buying. An unpaid balance needs a name, or it never shows up under who owes you.
-                    </p>
-                  )}
-                </div>
+        {/* Phones: the sale lives in a sheet, and this bar is how you get there. */}
+        {cart.length > 0 && !cartOpen && (
+          <button type="button" className="pos-mobilebar" onClick={() => setCartOpen(true)} data-tour="pos-cart">
+            <span className="mb-count">{itemCount}</span>
+            <span className="mb-label">View sale</span>
+            <strong>{fmt(total)}</strong>
+            <ChevronUp size={18} aria-hidden="true" />
+          </button>
+        )}
 
-                <div className="co-field" data-tour="pos-pay">
+        {payOpen && cart.length > 0 && (
+          <Modal onClose={() => { if (!checkingOut) setPayOpen(false); }} maxWidth={620}>
+            <div className="modal-header">
+              <h2>Take payment</h2>
+              <button className="close-btn" onClick={() => setPayOpen(false)} disabled={checkingOut} aria-label="Back to the sale"><X size={18} /></button>
+            </div>
+            <div className="modal-body pay-step">
+              <div className="pay-due">
+                <span>Amount due</span>
+                <strong>{fmt(total)}</strong>
+                <small>{itemCount} item{itemCount === 1 ? '' : 's'} · {customerId ? customerName(customerId) : 'Walk-in customer'}</small>
+              </div>
+              {payMode !== 'full' && customerField('pos-pay-customer')}
+              <div className="co-field">
                   <div className="co-label-row">
                     <span className="co-label" id="pos-pay-label">Payment</span>
                     {liveProviders.length > 0 && (
@@ -1112,7 +1205,7 @@ export default function POS() {
                       );
                     })}
                   </div>}
-                  {!split && transferOn && liveProviders.length > 0 && (
+                  {!split && transferOn && (liveProviders.length > 0 || bankAccounts.length > 1) && (
                     <div className="pay-into">
                       <span className="pay-into-label" id="pos-into-label">Transfer into</span>
                       <div className="pay-into-list" role="radiogroup" aria-labelledby="pos-into-label">
@@ -1128,7 +1221,22 @@ export default function POS() {
                             </span>
                           </button>
                         ))}
-                        {manualTransferId && (
+                        {manualTransferId && bankAccounts.length > 0 && bankAccounts.map(a => {
+                          const on = !confirmedVia && transferAcct?.id === a.id;
+                          return (
+                            <button key={a.id} type="button" role="radio" disabled={!!paidTill}
+                                    aria-checked={on}
+                                    className={`pay-into-opt is-manual${on ? ' is-on' : ''}`}
+                                    onClick={() => { setTransferAcctId(a.id); pickMethod(manualTransferId); }}>
+                              <Landmark size={18} aria-hidden="true" />
+                              <span className="pio-text">
+                                <strong>{a.bank_name || a.name}</strong>
+                                <small>{a.account_number ? `•••• ${a.account_number.slice(-4)}` : a.name}</small>
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {manualTransferId && bankAccounts.length === 0 && (
                           <button type="button" role="radio" disabled={!!paidTill}
                                   aria-checked={!confirmedVia}
                                   className={`pay-into-opt is-manual${!confirmedVia ? ' is-on' : ''}`}
@@ -1142,6 +1250,24 @@ export default function POS() {
                         )}
                       </div>
                     </div>
+                  )}
+                  {!split && transferOn && !confirmedVia && transferAcct && (
+                    <div className="pay-acct" aria-live="polite">
+                      <span className="pay-acct-label">Customer pays into</span>
+                      <strong className="pay-acct-no">{transferAcct.account_number || '—'}</strong>
+                      <span className="pay-acct-name">{[transferAcct.bank_name, transferAcct.name].filter(Boolean).join(' · ')}</span>
+                      {transferAcct.account_number && (
+                        <button type="button" className="pay-acct-copy" onClick={() => {
+                          navigator.clipboard?.writeText(transferAcct.account_number ?? '').then(() => toast.success('Account number copied.'), () => {});
+                        }}><Copy size={14} aria-hidden="true" /> Copy</button>
+                      )}
+                      <small>Check your bank app for the alert before you press Charge.</small>
+                    </div>
+                  )}
+                  {!split && transferOn && !confirmedVia && !transferAcct && profile?.role === 'admin' && acctQ.data && (
+                    <p className="co-help co-setup-tip">
+                      Add your bank accounts in <Link to="/money">Bank &amp; Cash</Link> so the till shows the account number to give the customer.
+                    </p>
                   )}
                   {liveProviders.length === 0 && profile?.role === 'admin' && integQ.data && (
                     <p className="co-help co-setup-tip">
@@ -1284,32 +1410,80 @@ export default function POS() {
                     Credit is recorded under your name and reported to the owner.
                   </p>
                 )}
-              </div>
-
-              <div className="co-foot">
-                <div className="co-sum">
-                  <span>Total</span>
-                  <strong>{fmt(total)}</strong>
-                </div>
-                <button className={`checkout-btn${blocker && !paidTill ? ' is-blocked' : ''}`}
-                        onClick={charge} disabled={checkingOut || (!!blocker && !paidTill)}>
-                  <span>{chargeLabel}</span>
-                  {!blocker && !checkingOut && <kbd>Ctrl ↵</kbd>}
-                </button>
-              </div>
-            </>
-          )}
-        </section>
-
-        {/* Phones: the sale lives in a sheet, and this bar is how you get there. */}
-        {cart.length > 0 && !cartOpen && (
-          <button type="button" className="pos-mobilebar" onClick={() => setCartOpen(true)} data-tour="pos-cart">
-            <span className="mb-count">{itemCount}</span>
-            <span className="mb-label">View sale</span>
-            <strong>{fmt(total)}</strong>
-            <ChevronUp size={18} aria-hidden="true" />
-          </button>
+            </div>
+            <div className="modal-footer pay-step-foot">
+              <button type="button" className="btn-secondary" onClick={() => setPayOpen(false)} disabled={checkingOut}>Back to sale</button>
+              <button className={`checkout-btn${blocker && !paidTill ? ' is-blocked' : ''}`}
+                      onClick={charge} disabled={checkingOut || (!!blocker && !paidTill)}>
+                <span>{chargeLabel}</span>
+                {!blocker && !checkingOut && <kbd>Ctrl ↵</kbd>}
+              </button>
+            </div>
+          </Modal>
         )}
+
+        {askHold && cart.length > 0 && (
+          <Modal onClose={() => setAskHold(false)} maxWidth={440}>
+            <div className="modal-header">
+              <h2>Put this sale on hold?</h2>
+              <button className="close-btn" onClick={() => setAskHold(false)} aria-label="Close"><X size={18} /></button>
+            </div>
+            <div className="modal-body">
+              <div className="confirm-sale">
+                <span>{customerId ? customerName(customerId) : 'Walk-in customer'} · {itemCount} item{itemCount === 1 ? '' : 's'}</span>
+                <strong>{fmt(total)}</strong>
+              </div>
+              <p className="confirm-text">The till clears so you can serve the next customer. Pick this sale up again from <strong>Held</strong>.</p>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn-secondary" onClick={() => setAskHold(false)}>Cancel</button>
+              <button type="button" className="btn-primary" autoFocus onClick={holdCurrent}>
+                <PauseCircle size={15} aria-hidden="true" /> Hold sale
+              </button>
+            </div>
+          </Modal>
+        )}
+
+        {askResume && (() => {
+          const h = askResume;
+          const items = h.lines.reduce((sum, l) => sum + l.qty, 0);
+          return (
+            <Modal onClose={() => setAskResume(null)} maxWidth={480}>
+              <div className="modal-header">
+                <h2>Resume {h.label}'s sale?</h2>
+                <button className="close-btn" onClick={() => setAskResume(null)} aria-label="Close"><X size={18} /></button>
+              </div>
+              <div className="modal-body">
+                <div className="confirm-sale">
+                  <span>{h.label} · {items} item{items === 1 ? '' : 's'}</span>
+                  <strong>{fmt(h.total)}</strong>
+                </div>
+                {cart.length > 0 ? (
+                  <div className="confirm-warn" role="alert">
+                    <strong>There is already a sale on the till</strong>
+                    <span>{customerId ? customerName(customerId) : 'Walk-in customer'} · {itemCount} item{itemCount === 1 ? '' : 's'} · {fmt(total)}</span>
+                    <p>Only one sale can be open at a time. Hold it to finish later, or cancel it.</p>
+                  </div>
+                ) : (
+                  <p className="confirm-text">Its items go back on the till. Prices and stock are checked again first.</p>
+                )}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn-secondary" onClick={() => setAskResume(null)}>Back</button>
+                {cart.length > 0 ? (
+                  <>
+                    <button type="button" className="btn-danger" onClick={() => resumeHeld(h, 'cancel')}>Cancel current sale</button>
+                    <button type="button" className="btn-primary" autoFocus onClick={() => resumeHeld(h, 'hold')}>Hold it and resume</button>
+                  </>
+                ) : (
+                  <button type="button" className="btn-primary" autoFocus onClick={() => resumeHeld(h)}>
+                    <PlayCircle size={15} aria-hidden="true" /> Resume sale
+                  </button>
+                )}
+              </div>
+            </Modal>
+          );
+        })()}
 
         {showScanner && <BarcodeScanner onScan={handleScan} onClose={() => setShowScanner(false)} />}
 
@@ -1368,7 +1542,7 @@ export default function POS() {
                           <small>{items} item{items === 1 ? '' : 's'}</small>
                         </div>
                         <div className="held-actions">
-                          <button type="button" className="btn-primary btn-sm" onClick={() => resumeHeld(h)}>
+                          <button type="button" className="btn-primary btn-sm" onClick={() => { setShowHeld(false); setAskResume(h); }}>
                             <PlayCircle size={15} aria-hidden="true" /> Resume
                           </button>
                           <button type="button" className={`held-discard${armed ? ' is-armed' : ''}`} onClick={() => discardHeld(h.id)}
@@ -1384,7 +1558,7 @@ export default function POS() {
               <p className="held-note">
                 Held sales are saved on this device, shared by everyone who signs in on it. They don’t reserve stock, so an item
                 can sell out before you resume. A resumed sale counts in the shift of whoever charges it.
-                {cart.length > 0 && ' Resuming one holds the sale you’re on now.'}
+                {cart.length > 0 && ' If you resume one, you choose what happens to the sale you’re on now.'}
               </p>
             </div>
           </Modal>

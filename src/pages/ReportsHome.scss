@@ -41,8 +41,8 @@
 
 // A single report page.
 .rv-back {
-  display: inline-flex; align-items: center; gap: 0.25rem; margin-bottom: 0.4rem;
-  font-size: $font-size-xs; color: $gray-500; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 0.35rem; min-height: 32px; margin-bottom: 0.25rem;
+  font-size: $font-size-sm; font-weight: 600; color: $gray-500; text-decoration: none;
   &:hover { color: $primary; }
   &:focus-visible { outline: none; box-shadow: $ring; border-radius: $radius-sm; }
 }

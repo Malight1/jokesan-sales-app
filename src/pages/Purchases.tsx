@@ -18,6 +18,7 @@ import NumberInput from '../components/NumberInput';
 import Modal from '../components/Modal';
 import SearchSelect, { SearchOption } from '../components/SearchSelect';
 import './Purchases.scss';
+import { pluralUnit } from '../lib/units';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const qtyFmt = (n: number) => (n || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
@@ -584,7 +585,7 @@ function QuickPurchaseModal({ retail, suppliers, products, productsLoading, payT
 
                       {p && (
                         <div className="pur-line-meta">
-                          <span>In stock <strong>{qtyFmt(p.qty_balance)}{p.unit ? ` ${p.unit}` : ''}</strong></span>
+                          <span>In stock <strong>{qtyFmt(p.qty_balance)}{p.unit ? ` ${pluralUnit(p.unit, Number(p.qty_balance))}` : ''}</strong></span>
                           {last !== undefined && (
                             <span>
                               Last paid <strong>{fmt(last)}</strong>

@@ -1,4 +1,4 @@
-import { briefActions, briefHeadline, briefWhatsApp, BriefData } from '../brief';
+import { briefActions, briefHeadline, briefPrintHtml, BriefData } from '../brief';
 
 const base = (over: Partial<BriefData> = {}): BriefData => ({
   week_start: '2026-11-30', week_end: '2026-12-06', this_monday: '2026-12-07',
@@ -15,7 +15,9 @@ const base = (over: Partial<BriefData> = {}): BriefData => ({
 test('a quiet week has no actions and says so', () => {
   const b = base();
   expect(briefActions(b)).toEqual([]);
-  expect(briefWhatsApp(b, [], 'Mama Put', 'https://x/dashboard')).toContain('Nothing urgent this week');
+  const html = briefPrintHtml(b, [], 'Mama Put & Sons');
+  expect(html).toContain('Nothing urgent this week');
+  expect(html).toContain('Mama Put &amp; Sons');
 });
 
 test('never more than three, ranked, each with its number', () => {

@@ -348,3 +348,8 @@
   .is-todo { color: $gray-800; font-weight: 500; svg { color: $gray-400; } .link-inline { color: $primary; } }
   .is-warn { color: darken($warning, 14%); svg { color: $warning; } }
 }
+
+@keyframes plan-card-glow { 0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.35); } 100% { box-shadow: 0 0 0 10px rgba(37, 99, 235, 0); } }
+.plan-card-wanted { position: relative; border: 2px solid #2563eb !important; animation: plan-card-glow 1.2s ease-out 0.4s 2; }
+.plan-card-opens { align-self: flex-start; margin-bottom: 0.5rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 0.72rem; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .plan-card-wanted { animation: none; } }

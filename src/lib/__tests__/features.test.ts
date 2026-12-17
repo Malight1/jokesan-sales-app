@@ -1,4 +1,4 @@
-import { hasFeature, planFor, isPriority, effectivePlan } from '../features';
+import { lockFor, newOnPlan, upgradeLink, hasFeature, planFor, isPriority, effectivePlan } from '../features';
 
 // Must agree with plan_level()/feature_level() in migration 0052 — the
 // database refuses the write either way; this decides what the UI offers.
@@ -81,5 +81,20 @@ describe('plan features', () => {
     expect(isPriority('growth')).toBe(false);
     expect(isPriority('trial')).toBe(false);
     expect(isPriority(undefined)).toBe(false);
+  });
+
+  it('says what a locked tool needs, and marks trial-only locks', () => {
+    const t = (plan: string) => ({ plan, trial_ends_at: plan === 'trial' ? '2999-01-01' : null, plan_expires_at: plan === 'free' ? null : '2999-01-01' }) as any;
+    expect(lockFor(t('business'), 'passport')).toBeNull();
+    expect(lockFor(t('growth'), 'passport')).toEqual({ plan: 'Business', trial: false });
+    expect(lockFor(t('trial'), 'passport')).toEqual({ plan: 'Business', trial: true });
+    expect(lockFor(t('free'), 'weekly_brief')).toEqual({ plan: 'Growth', trial: false });
+  });
+
+  it('lists what an upgrade opens and links to the right plan', () => {
+    expect(newOnPlan('free', 'growth')).toContain('Monday brief');
+    expect(newOnPlan('growth', 'business')).toEqual(expect.arrayContaining(['Cash ahead', 'Financial Passport']));
+    expect(newOnPlan('growth', 'business')).not.toContain('Monday brief');
+    expect(upgradeLink('passport')).toBe('/settings?tab=billing&plan=business&for=passport');
   });
 });

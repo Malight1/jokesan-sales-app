@@ -93,3 +93,54 @@ export function planFor(feature: Feature): 'Growth' | 'Business' {
 export function isPriority(plan: string | null | undefined): boolean {
   return plan === 'business' || plan === 'enterprise';
 }
+
+
+/** What a locked feature needs, or null when it's open. */
+export interface FeatureLock { plan: 'Growth' | 'Business'; trial: boolean }
+export function lockFor(tenant: PlanTenant | null | undefined, feature: Feature): FeatureLock | null {
+  if (hasFeature(tenant, feature)) return null;
+  return { plan: planFor(feature), trial: effectivePlan(tenant) === 'trial' && isTrialLocked(feature) };
+}
+
+/** Sidebar and Ctrl K pages that belong to a plan. */
+export const ROUTE_FEATURE: Record<string, Feature> = {
+  '/assistant': 'assistant',
+  '/quotes': 'quotes',
+  '/deliveries': 'deliveries',
+  '/money': 'accounting',
+  '/passport': 'passport',
+  '/reports/cash-ahead': 'cash_forecast',
+};
+
+/** Names owners see, for upgrade messages. */
+export const FEATURE_NAME: Partial<Record<Feature, string>> = {
+  assistant: 'Ask ProfixBook',
+  quotes: 'Quotes',
+  deliveries: 'Delivery notes',
+  batch_tracking: 'Batches and expiry',
+  purchase_orders: 'Purchase orders',
+  smart_reorder: 'Reorder suggestions',
+  debt_reminders: 'Debt reminders',
+  days_left: 'Days of stock left',
+  weekly_brief: 'Monday brief',
+  accounting: 'Bank & Cash',
+  cash_forecast: 'Cash ahead',
+  bank_check: 'Bank check',
+  passport: 'Financial Passport',
+  auto_payments: 'Self-confirming Paystack payments',
+};
+
+/** Headline tools a plan opens that the one below it doesn't, for the upgrade toast. */
+export function newOnPlan(fromPlan: string, toPlan: string): string[] {
+  const from = PLAN_LEVEL[fromPlan] ?? 1, to = PLAN_LEVEL[toPlan] ?? 1;
+  return (Object.keys(FEATURE_NAME) as Feature[])
+    .filter(f => FEATURE_LEVEL[f] > from && FEATURE_LEVEL[f] <= to && !(toPlan === 'trial' && isTrialLocked(f)))
+    .map(f => FEATURE_NAME[f]!);
+}
+
+/** Where an owner goes to unlock a feature: Billing with the right plan picked. */
+export function upgradeLink(feature: Feature): string {
+  return `/settings?tab=billing&plan=${planFor(feature).toLowerCase()}&for=${feature}`;
+}
+
+export const planLevel = (plan: string | null | undefined) => PLAN_LEVEL[plan ?? ''] ?? 1;

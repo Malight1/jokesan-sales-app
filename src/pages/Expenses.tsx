@@ -13,6 +13,7 @@ import DataTable, { Column, RowAction } from '../components/DataTable';
 import ConfirmDialog from '../components/ConfirmDialog';
 import NumberInput from '../components/NumberInput';
 import Modal from '../components/Modal';
+import { prettyDate } from '../lib/invoice';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
@@ -140,7 +141,7 @@ export default function Expenses() {
   };
 
   const columns: Column<Expense>[] = [
-    { key: 'expense_date', header: 'Date', value: e => e.expense_date },
+    { key: 'expense_date', header: 'Date', value: e => e.expense_date, render: (r: any) => <span className="nowrap">{prettyDate(r.expense_date)}</span> },
     { key: 'type', header: 'Type', value: e => typeName(e.expense_type_id), render: e => <span className="badge-gray">{typeName(e.expense_type_id)}</span> },
     { key: 'description', header: 'Description', value: e => e.description ?? '',
       render: e => (

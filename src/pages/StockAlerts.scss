@@ -1,103 +1,72 @@
 @use '../styles/variables' as *;
-@use '../styles/mixins' as *;
 
+// One list, most urgent first. Each row: what it is, how much is left
+// against its warning level, and the one thing to do about it.
 .stock-alerts-page {
+  .sa-search { max-width: 280px; }
 
-  .all-clear {
-    text-align: center;
-    padding: 4rem 1rem;
-
-    .all-clear-icon { font-size: 3rem; margin-bottom: 0.75rem; }
-    h2 { font-size: $font-size-xl; margin-bottom: 0.4rem; color: $success; }
-    p  { color: $gray-500; font-size: $font-size-sm; }
-  }
-
-  .alert-section {
-    margin-bottom: 2rem;
-
-    .section-header {
-      @include flex(center, flex-start, 0.5rem);
-      margin-bottom: 0.75rem;
-      padding: 0.6rem 0.9rem;
-      border-radius: $border-radius;
-      font-weight: 600;
-      font-size: $font-size-sm;
-
-      &.danger  { background: $danger-light;  color: darken($danger, 5%);  svg { color: $danger; } }
-      &.warning { background: $warning-light; color: darken($warning, 10%); svg { color: $warning; } }
-
-      h3 { font-size: $font-size-sm; font-weight: 600; }
+  .sa-section {
+    margin-bottom: 1.5rem;
+    h2 {
+      display: flex; align-items: center; gap: 0.5rem;
+      margin: 0 0 0.6rem;
+      font-size: $font-size-sm; font-weight: 700; color: $gray-800;
+      span {
+        padding: 0.05rem 0.5rem; border-radius: $radius-full; background: $gray-100;
+        font-size: $font-size-xs; color: $gray-700; font-variant-numeric: tabular-nums;
+      }
     }
   }
 
-  .alert-cards {
+  .sa-list {
+    list-style: none; margin: 0; padding: 0;
+    background: $white; border: 1px solid $gray-200; border-radius: $radius-lg;
+    overflow: hidden;
+  }
+
+  .sa-row {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 0.85rem;
+    grid-template-columns: auto minmax(0, 1.3fr) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.85rem 1.1rem;
+    & + .sa-row { border-top: 1px solid $gray-100; }
   }
 
-  .alert-card {
-    background: $white;
-    border-radius: $border-radius-lg;
-    padding: 1rem 1.1rem;
-    box-shadow: $shadow-sm;
-    border: 1px solid $gray-200;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
+  .sa-dot { width: 10px; height: 10px; border-radius: 50%; background: #d97706; }
+  .is-out .sa-dot { background: $danger; }
 
-    &.out-of-stock { border-left: 4px solid $danger; }
-    &.low-stock    { border-left: 4px solid $warning; }
+  .sa-item {
+    display: flex; flex-direction: column; min-width: 0;
+    strong { color: $gray-900; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small { color: $gray-500; font-size: $font-size-xs; }
+  }
 
-    .alert-card-top {
-      @include flex(flex-start, space-between);
+  .sa-level { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+  .sa-figure {
+    display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap;
+    strong { font-size: $font-size-sm; font-weight: 700; color: #b45309; font-variant-numeric: tabular-nums; }
+    span { font-size: $font-size-xs; color: $gray-500; }
+  }
+  .is-out .sa-figure strong { color: $danger; }
+  .sa-bar {
+    height: 6px; border-radius: $radius-full; background: $gray-100; overflow: hidden; max-width: 260px;
+    i { display: block; height: 100%; border-radius: inherit; background: #d97706; }
+  }
+  .sa-note { font-size: $font-size-xs; color: #b45309; &.is-plain { color: $gray-600; } }
 
-      .item-name {
-        font-weight: 600;
-        font-size: $font-size-sm;
-        color: $gray-900;
-        margin-bottom: 0.2rem;
-      }
-      .item-meta {
-        font-size: $font-size-xs;
-        color: $gray-400;
-      }
+  .sa-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem; flex-wrap: wrap; }
 
-      .badge-danger  { @include badge($danger-light, $danger); }
-      .badge-warning { @include badge($warning-light, darken($warning, 5%)); }
+  @media (max-width: 860px) {
+    .sa-row {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: 'dot item' '. level' '. actions';
+      row-gap: 0.6rem;
     }
-
-    .stock-bar-wrap {
-      display: flex;
-      flex-direction: column;
-      gap: 0.3rem;
-
-      .stock-bar-track {
-        width: 100%;
-        height: 6px;
-        background: $gray-100;
-        border-radius: 100px;
-        overflow: hidden;
-
-        .stock-bar-fill {
-          height: 100%;
-          border-radius: 100px;
-          transition: width 0.3s ease;
-          &.danger  { background: $danger; }
-          &.warning { background: $warning; }
-        }
-      }
-
-      .stock-qty {
-        font-size: $font-size-xs;
-        color: $gray-500;
-        font-weight: 500;
-      }
-    }
-
-    .alert-actions {
-      @include flex(center, flex-start, 0.5rem);
-      flex-wrap: wrap;
-    }
+    .sa-dot { grid-area: dot; }
+    .sa-item { grid-area: item; }
+    .sa-level { grid-area: level; }
+    .sa-actions { grid-area: actions; justify-content: flex-start; }
+    .sa-search { max-width: none; width: 100%; }
   }
 }

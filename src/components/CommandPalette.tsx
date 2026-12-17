@@ -7,7 +7,9 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { customers as customersApi, finishedGoods as goodsApi, suppliers as suppliersApi, materials as materialsApi } from '../lib/api';
 import { canAccess } from '../lib/permissions';
-import type { Role } from '../lib/AuthContext';
+import type { Role, Tenant } from '../lib/AuthContext';
+import { lockFor, ROUTE_FEATURE, upgradeLink, FeatureLock } from '../lib/features';
+import PlanTag from './PlanTag';
 import { matchesQuery, matchScore } from '../lib/fuzzy';
 import { NAV_EVENT } from '../lib/useOpenFromUrl';
 import './CommandPalette.scss';
@@ -21,6 +23,7 @@ interface Item {
   hint?: string;
   icon: LucideIcon;
   to: string;
+  lock?: FeatureLock | null;
 }
 
 interface Props {
@@ -29,6 +32,8 @@ interface Props {
   pages: PalettePage[];
   open: boolean;
   onClose: () => void;
+  /** For marking tools that are on a higher plan. */
+  tenant?: Pick<Tenant, 'plan' | 'trial_ends_at' | 'plan_expires_at'> | null;
 }
 
 const nameOf = (r: { first_name: string | null; last_name: string | null; company_store: string | null }) =>
@@ -39,7 +44,16 @@ const GROUP_ORDER: Item['group'][] = ['Do something', 'Go to', 'Customers', 'Pro
 
 // Ctrl K / Cmd K: one box to jump to any page, find a customer, product or
 // supplier, or start a common job. Records load the first time it opens.
-export default function CommandPalette({ role, retail, pages, open, onClose }: Props) {
+export default function CommandPalette({ role, retail, pages, open, onClose, tenant }: Props) {
+  // A tool on a higher plan: the owner sees it tagged and lands on Billing;
+  // staff, who can't upgrade, don't see it at all.
+  const withLock = useCallback(<T extends Item>(it: T): T | null => {
+    const f = ROUTE_FEATURE[it.to.split('?')[0]];
+    const lock = f && tenant !== undefined ? lockFor(tenant, f) : null;
+    if (!lock) return it;
+    if (role !== 'admin') return null;
+    return { ...it, lock, to: upgradeLink(f) };
+  }, [tenant, role]);
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -61,12 +75,12 @@ export default function CommandPalette({ role, retail, pages, open, onClose }: P
       { id: 'a-pass', group: 'Do something', label: 'Get a Financial Passport for a loan', hint: 'Lenders', icon: BadgeCheck, to: '/passport', need: '/passport' },
       { id: 'a-ask', group: 'Do something', label: 'Ask ProfixBook a question', hint: 'Assistant', icon: Sparkles, to: '/assistant', need: '/assistant' },
     ];
-    return a.filter(x => canAccess(role, x.need)).map(({ need, ...x }) => x);
-  }, [role]);
+    return a.filter(x => canAccess(role, x.need)).map(({ need, ...x }) => withLock(x as Item)).filter((x): x is Item => !!x);
+  }, [role, withLock]);
 
   const pageItems = useMemo<Item[]>(
-    () => pages.map(p => ({ id: `p-${p.to}`, group: 'Go to' as const, label: p.label, hint: p.section, icon: p.icon, to: p.to })),
-    [pages]);
+    () => pages.map(p => withLock<Item>({ id: `p-${p.to}`, group: 'Go to', label: p.label, hint: p.section, icon: p.icon, to: p.to })).filter((x): x is Item => !!x),
+    [pages, withLock]);
 
   const loadRecords = useCallback(async () => {
     if (records || loadingRecords) return;
@@ -188,6 +202,7 @@ export default function CommandPalette({ role, retail, pages, open, onClose }: P
                     <span className="cmdk-label">{it.label}</span>
                     {it.hint && <span className="cmdk-hint">{it.hint}</span>}
                   </span>
+                  {it.lock && <PlanTag lock={it.lock} />}
                   {idx === active
                     ? <CornerDownLeft size={14} className="cmdk-enter" aria-hidden="true" />
                     : <ArrowRight size={14} className="cmdk-arrow" aria-hidden="true" />}

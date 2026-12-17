@@ -30,7 +30,7 @@ export default function Pricing() {
       <section className="mkt-section mkt-section--intro">
         <span className="mkt-eyebrow">Pricing</span>
         <h1>Free for a small shop, then a plan for a growing team and one for multiple branches.</h1>
-        <p>Every plan includes the till, stock, WhatsApp invoices and real profit, for shops and manufacturers alike. Start with a 14-day free trial of everything, no card required.</p>
+        <p>Every plan includes the till, stock, PDF invoices and real profit, for shops and manufacturers alike. Start with a 14-day free trial of everything, no card required.</p>
       </section>
 
       <section className="mkt-section">

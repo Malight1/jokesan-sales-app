@@ -10,6 +10,7 @@ import { AGING, agingKey, AgingKey, todayIso } from '../lib/debts';
 import { hasFeature } from '../lib/features';
 import { useBranches } from '../lib/useBranches';
 import { qtyByProduct } from '../lib/branchStock';
+import { paymentsBySale, paidByLabel, paidByDetail, methodTotals, matchesMethod, NOT_PAID, OWED, MethodPart } from '../lib/paidBy';
 import { useQuery } from '../lib/hooks';
 import { useAuth } from '../lib/AuthContext';
 import { useToast } from '../lib/ToastContext';
@@ -23,6 +24,7 @@ import { reportById, ReportId } from './reportCatalog';
 import './ReportsHome.scss';
 import { isRetail, label } from '../retail';
 import './Reports.scss';
+import { prettyDate } from '../lib/invoice';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
 const COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
@@ -52,6 +54,8 @@ function ReportView({ tab }: { tab: Tab }) {
   // How the Sales tab's trend chart buckets rows — From/To only narrows
   // which rows are included, this decides how they're grouped.
   const [period, setPeriod] = useState<'day' | 'month' | 'year'>('month');
+  // Sales report: show only sales paid a certain way ('' = all).
+  const [payFilter, setPayFilter] = useState('');
   const { multi, active, nameOf } = useBranches();
   // The accountant pack covers the whole business, last month unless changed.
   useEffect(() => {
@@ -67,6 +71,8 @@ function ReportView({ tab }: { tab: Tab }) {
   const custQ = useQuery(() => customersApi.list(), []);
   const expTypesQ = useQuery(() => lookups.expenseTypes(), []);
   const payTypesQ = useQuery(() => lookups.paymentTypes(), []);
+  // How each sale was paid. Best-effort: if it can't load, the report still works.
+  const salePayQ = useQuery(() => salesApi.payments().catch(() => []), []);
   const purchQ = useQuery(() => purchasesApi.list(), []);
   const suppQ = useQuery(() => suppliersApi.list(), []);
   // Aggregated server-side, so it re-runs when the date range changes.
@@ -103,6 +109,13 @@ function ReportView({ tab }: { tab: Tab }) {
 
   // Voided sales are excluded from every report.
   const sales = (salesQ.data ?? []).filter(s => !s.voided && inRange(s.transaction_date) && inBranch(s.branch_id));
+  // How each sale was paid (cash, transfer, POS, or several), from its payments.
+  const methodName = (id: string | null) => (payTypesQ.data ?? []).find(p => p.id === id)?.name ?? 'Other';
+  const paidBy = React.useMemo(() => paymentsBySale(salePayQ.data ?? [], methodName),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [salePayQ.data, payTypesQ.data]);
+  const payTotals = methodTotals(sales, paidBy);
+  const salesShown = payFilter ? sales.filter(s => matchesMethod(paidBy.get(s.id), payFilter, s.balance)) : sales;
   // Voided expenses never count (0060).
   const expenses = (expQ.data ?? []).filter(e => !e.voided && inRange(e.expense_date) && inBranch(e.branch_id));
   // Debts are "as of" the To date: every unpaid invoice up to then, however
@@ -293,8 +306,10 @@ function ReportView({ tab }: { tab: Tab }) {
 
   // ---- Table column definitions (DataTable gives each one search, sort and paging) ----
   const salesCols: Column<any>[] = [
-    { key: 'transaction_date', header: 'Date', value: r => r.transaction_date },
+    { key: 'transaction_date', header: 'Date', value: r => r.transaction_date, render: (r: any) => <span className="nowrap">{prettyDate(r.transaction_date)}</span> },
     { key: 'customer', header: 'Customer', value: r => custName(r.customer_id) },
+    { key: 'paid_by', header: 'Paid by', value: r => paidByLabel(paidBy.get(r.id)),
+      render: r => <PaidBy parts={paidBy.get(r.id)} loading={salePayQ.loading} /> },
     ...(multi && !branch ? [{ key: 'branch', header: 'Branch', value: (r: any) => nameOf(r.branch_id) } as Column<any>] : []),
     { key: 'total_amount', header: 'Total', align: 'right', value: r => r.total_amount, render: r => <strong>{fmt(r.total_amount)}</strong> },
     { key: 'amount_paid', header: 'Paid', align: 'right', value: r => r.amount_paid, render: r => fmt(r.amount_paid) },
@@ -305,7 +320,7 @@ function ReportView({ tab }: { tab: Tab }) {
   ];
 
   const expenseCols: Column<any>[] = [
-    { key: 'expense_date', header: 'Date', value: r => r.expense_date },
+    { key: 'expense_date', header: 'Date', value: r => r.expense_date, render: (r: any) => <span className="nowrap">{prettyDate(r.expense_date)}</span> },
     { key: 'type', header: 'Type', value: r => typeName(r.expense_type_id) },
     { key: 'description', header: 'Description', value: r => r.description ?? '—' },
     { key: 'amount', header: 'Amount', align: 'right', value: r => r.amount, render: r => <strong>{fmt(r.amount)}</strong> },
@@ -492,10 +507,15 @@ function ReportView({ tab }: { tab: Tab }) {
         { header: 'Date', value: r => r.transaction_date },
         { header: 'Customer', value: r => custName(r.customer_id) },
         ...(multi && !branch ? [{ header: 'Branch', value: (r: any) => nameOf(r.branch_id) } as ExportColumn<any>] : []),
+        { header: 'Paid by', value: r => paidByDetail(paidBy.get(r.id), fmt) },
         M('Before VAT', r => exVat(r)), M('VAT', r => Number(r.vat_amount || 0)), M('Total', r => r.total_amount),
         M('Paid', r => r.amount_paid), M('Balance', r => r.balance), M('Cost of goods', r => r.cogs), M('Profit', r => r.gross_profit),
         { header: 'Status', value: r => STATUS[r.payment_status] ?? r.payment_status },
-      ], rows: sales }],
+      ], rows: salesShown }, {
+        heading: 'How these sales were paid',
+        columns: [{ header: 'Method', value: r => r.name }, { header: 'Sales', value: r => r.sales, align: 'right' }, M('Amount', r => r.amount, false)],
+        rows: [...payTotals.methods, ...(payTotals.owed > 0 ? [{ name: 'Still owed', sales: payTotals.owedSales, amount: payTotals.owed }] : [])],
+      }],
       notes: returnsExVat !== 0 ? [`Returns in this period took ₦${returnsExVat.toLocaleString('en-NG', { maximumFractionDigits: 2 })} (before VAT) off sales. See the Returns report.`] : undefined };
     } else if (t === 'expenses') {
       const byType = Object.values(expenses.reduce<Record<string, { name: string; count: number; amount: number; vat: number }>>((m, e) => {
@@ -680,7 +700,7 @@ function ReportView({ tab }: { tab: Tab }) {
   if (locked) return (
     <div>
       {header}
-      <PlanLock feature={def.feature!} title={def.title}>
+      <PlanLock feature={def.feature!} title={def.title} preview="report">
         <p>{LOCK_TEXT[tab] ?? def.question}</p>
       </PlanLock>
     </div>
@@ -921,6 +941,35 @@ function ReportView({ tab }: { tab: Tab }) {
 
       {tab === 'sales' && (
         <div className="card">
+          <section className="pm-strip" aria-labelledby="pm-title">
+            <div className="pm-head">
+              <h3 id="pm-title">How these sales were paid</h3>
+              <p>Money received on the sales in this period, including payments made later. Tap one to show only those sales.</p>
+            </div>
+            {salePayQ.loading ? <div className="pm-skel" role="status" aria-label="Loading payment methods" /> : (
+              <div className="pm-list" role="group" aria-label="Filter sales by payment method">
+                <button type="button" className="pm-item" aria-pressed={payFilter === ''} onClick={() => setPayFilter('')}>
+                  <span className="pm-name">All sales</span>
+                  <strong>{fmt(sales.reduce((t, s) => t + (s.total_amount || 0), 0))}</strong>
+                  <small>{sales.length} sale{sales.length === 1 ? '' : 's'}</small>
+                </button>
+                {payTotals.methods.map(m => (
+                  <button type="button" key={m.name} className="pm-item" aria-pressed={payFilter === m.name} onClick={() => setPayFilter(f => f === m.name ? '' : m.name)}>
+                    <span className="pm-name">{m.name}</span>
+                    <strong>{fmt(m.amount)}</strong>
+                    <small>{m.sales} sale{m.sales === 1 ? '' : 's'}</small>
+                  </button>
+                ))}
+                {payTotals.owed > 0 && (
+                  <button type="button" className="pm-item is-owed" aria-pressed={payFilter === OWED} onClick={() => setPayFilter(f => f === OWED ? '' : OWED)}>
+                    <span className="pm-name">Still owed</span>
+                    <strong>{fmt(payTotals.owed)}</strong>
+                    <small>{payTotals.owedSales} sale{payTotals.owedSales === 1 ? '' : 's'}</small>
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
             <h3 style={{ margin: 0 }}>Sales vs Expenses, by {period}</h3>
             <div style={{ display: 'flex', gap: '0.35rem' }}>
@@ -948,11 +997,11 @@ function ReportView({ tab }: { tab: Tab }) {
           <div style={{ marginTop: '1.5rem' }}>
             <DataTable
               columns={salesCols}
-              rows={sales}
+              rows={salesShown}
               getRowKey={r => r.id}
-              searchKeys={[r => custName(r.customer_id), r => r.transaction_date ?? '', r => r.payment_status ?? '']}
-              searchPlaceholder="Search by customer, date or status…"
-              emptyMessage="No sales in this period."
+              searchKeys={[r => custName(r.customer_id), r => r.transaction_date ?? '', r => r.payment_status ?? '', r => paidByLabel(paidBy.get(r.id))]}
+              searchPlaceholder="Search by customer, date, status or payment…"
+              emptyMessage={payFilter ? 'No sales in this period were paid that way.' : 'No sales in this period.'}
             />
           </div>
         </div>
@@ -1200,3 +1249,14 @@ const LOCK_TEXT: Partial<Record<Tab, string>> = {
   creditors: 'Every supplier you owe, split by how late each bill is, so you know what to pay first.',
   accountant: 'One Excel file with everything your accountant needs for a month, quarter or year: profit and loss, balance sheet, cash flow, VAT, every sale, purchase and expense, debts and stock, and every bank and cash movement.',
 };
+
+/** "Paid by" cell: one chip per method; split payments show each part. */
+function PaidBy({ parts, loading }: { parts?: MethodPart[]; loading: boolean }) {
+  if (loading) return <span className="pm-chip is-loading" aria-label="Loading">&nbsp;</span>;
+  if (!parts || parts.length === 0) return <span className="pm-chip is-none">{NOT_PAID}</span>;
+  return (
+    <span className="pm-chips" title={parts.length > 1 ? parts.map(p => `${p.name}: ₦${p.amount.toLocaleString('en-NG')}`).join(', ') : undefined}>
+      {parts.map(p => <span key={p.name} className="pm-chip">{p.name}</span>)}
+    </span>
+  );
+}

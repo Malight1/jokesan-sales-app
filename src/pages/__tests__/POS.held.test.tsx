@@ -29,7 +29,7 @@ const mockLevel = (id: string) => ({
 });
 
 jest.mock('../../lib/api', () => ({
-  sales: { create: jest.fn(), docNo: jest.fn(), findByDocNo: jest.fn() },
+  sales: { create: jest.fn(), docNo: jest.fn(), findByDocNo: jest.fn(), transferAccounts: () => Promise.resolve([]) },
   finishedGoods: { list: () => Promise.resolve(mockGoods) },
   customers: { list: () => Promise.resolve([]) },
   customFieldDefs: { forEntity: () => Promise.resolve([]) },
@@ -50,7 +50,7 @@ beforeEach(() => {
   Object.values(mockToast).forEach(f => f.mockClear());
 });
 
-const tile = (name: RegExp) => screen.findByRole('button', { name });
+const tile = (name: RegExp) => screen.findByRole('option', { name });
 const qtyOf = (name: string) => within(screen.getByRole('group', { name: `Quantity of ${name}` })).getByText(/^\d+$/).textContent;
 
 describe('holding a sale at the till', () => {
@@ -61,6 +61,9 @@ describe('holding a sale at the till', () => {
     expect(qtyOf('Agege Bread (loaf)')).toBe('2');
 
     fireEvent.click(screen.getByRole('button', { name: 'Hold this sale' }));
+    // Nothing happens until the cashier confirms.
+    expect(listHeld('t1', 'b1')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Hold sale$/ }));
     expect(screen.queryByRole('group', { name: /Quantity of/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Held sales, 1' })).toBeInTheDocument();
     expect(listHeld('t1', 'b1')[0]).toMatchObject({ label: 'Walk-in', total: 2400 });
@@ -72,6 +75,8 @@ describe('holding a sale at the till', () => {
     // Resuming swaps: the bread comes back, the milk sale goes on hold.
     fireEvent.click(screen.getByRole('button', { name: 'Held sales, 1' }));
     fireEvent.click(screen.getByRole('button', { name: /Resume/ }));
+    expect(screen.getByText('There is already a sale on the till')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hold it and resume' }));
     expect(qtyOf('Agege Bread (loaf)')).toBe('2');
     expect(screen.queryByRole('group', { name: 'Quantity of Peak Milk 400g (carton)' })).toBeNull();
     const held = listHeld('t1', 'b1');
@@ -90,6 +95,7 @@ describe('holding a sale at the till', () => {
     await tile(/^Agege Bread/);
     fireEvent.click(screen.getByRole('button', { name: 'Held sales, 1' }));
     fireEvent.click(screen.getByRole('button', { name: /Resume/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume sale' }));
     expect(qtyOf('Agege Bread (loaf)')).toBe('1');
     expect(mockToast.error).toHaveBeenCalledWith(expect.stringMatching(/Cut to what's left: Agege Bread/));
   });
@@ -112,6 +118,7 @@ describe('holding a sale at the till', () => {
     const first = render(<POS />);
     fireEvent.click(await tile(/^Agege Bread/));
     fireEvent.click(screen.getByRole('button', { name: 'Hold this sale' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Hold sale$/ }));
     expect(listHeld('t1', 'b1')[0].heldBy).toEqual({ id: 'u-amaka', name: 'Amaka Obi' });
     fireEvent.click(screen.getByRole('button', { name: 'Held sales, 1' }));
     expect(screen.getByText(/held by you/)).toBeInTheDocument();
@@ -124,7 +131,24 @@ describe('holding a sale at the till', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Held sales, 1' }));
     expect(screen.getByText(/held by Amaka Obi/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Resume/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume sale' }));
     expect(qtyOf('Agege Bread (loaf)')).toBe('1');
     expect(mockToast.success).toHaveBeenLastCalledWith(expect.stringMatching(/held by Amaka Obi/));
+  });
+
+  it('can cancel the sale on the till instead of holding a second one', async () => {
+    holdSale('t1', 'b1', {
+      customerId: '', label: 'Walk-in', orderDiscount: 0, total: 1200,
+      lines: [{ goodId: 'bread', name: 'Agege Bread (loaf)', qty: 1, unitPrice: 1200 }],
+    });
+    render(<POS />);
+    fireEvent.click(await tile(/^Peak Milk/));
+    fireEvent.click(screen.getByRole('button', { name: 'Held sales, 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /Resume/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel current sale' }));
+    expect(qtyOf('Agege Bread (loaf)')).toBe('1');
+    expect(screen.queryByRole('group', { name: 'Quantity of Peak Milk 400g (carton)' })).toBeNull();
+    expect(listHeld('t1', 'b1')).toHaveLength(0);
+    expect(mockToast.success).toHaveBeenLastCalledWith(expect.stringMatching(/was cancelled/));
   });
 });

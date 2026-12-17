@@ -15,6 +15,8 @@ import { whatsappLink } from '../lib/whatsapp';
 import DataTable, { Column, RowAction } from '../components/DataTable';
 import { Loading, ErrorState } from '../components/DataStates';
 import Modal from '../components/Modal';
+import { pluralUnit } from '../lib/units';
+import StockViews from '../components/StockViews';
 
 // Every finished-goods batch the business holds (migration 0022): its
 // number, when it was made, when it expires, and whether it may be sold.
@@ -83,18 +85,18 @@ export default function Batches() {
 
   const columns: Column<FgBatch>[] = [
     { key: 'product', header: 'Product', value: b => productName(b.finished_good_id),
-      render: b => <strong>{productName(b.finished_good_id)}</strong> },
+      render: b => <span className="item-cell"><strong>{productName(b.finished_good_id)}</strong></span> },
     { key: 'batch_no', header: 'Batch', value: b => b.batch_no ?? '',
       render: b => b.batch_no
-        ? <span style={{ fontVariantNumeric: 'tabular-nums' }}>{b.batch_no}</span>
-        : <span style={{ color: '#94a3b8' }}>{ORIGIN_LABEL[b.origin] ?? 'No number'}</span> },
+        ? <span className="tabular">{b.batch_no}</span>
+        : <span className="text-muted">{ORIGIN_LABEL[b.origin] ?? 'No number'}</span> },
     ...(multi ? [{ key: 'branch', header: 'Branch', value: (b: FgBatch) => nameOf(b.branch_id) }] : []),
     { key: 'qty_remaining', header: 'Left', align: 'right', value: b => Number(b.qty_remaining),
-      render: b => <><strong>{num(b.qty_remaining)}</strong><span style={{ color: '#94a3b8' }}> of {num(b.qty)}</span></> },
+      render: b => <><strong>{num(b.qty_remaining)}</strong><span className="text-muted"> of {num(b.qty)}</span></> },
     { key: 'mfg_date', header: 'Made', value: b => b.mfg_date ?? '', render: b => b.mfg_date ? longDate(b.mfg_date) : '—' },
     { key: 'expiry_date', header: 'Expires', value: b => b.expiry_date ?? '9999',
       render: b => {
-        if (!b.expiry_date) return <span style={{ color: '#94a3b8' }}>No expiry</span>;
+        if (!b.expiry_date) return <span className="text-muted">No expiry</span>;
         const s = state(b);
         const cls = s === 'expired' ? 'badge-danger' : s === 'soon' ? 'badge-warning' : '';
         return cls
@@ -102,7 +104,7 @@ export default function Batches() {
           : <span title={expiryLabel(b.expiry_date)}>{longDate(b.expiry_date)}</span>;
       } },
     { key: 'status', header: 'Status', value: b => BATCH_STATUS[b.status],
-      render: b => <span className={STATUS_BADGE[b.status]} title={b.status_reason ?? undefined}>{BATCH_STATUS[b.status]}</span> },
+      render: b => <span className={STATUS_BADGE[b.status] ?? 'badge-gray'} title={b.status_reason ?? undefined}>{BATCH_STATUS[b.status] ?? b.status}</span> },
   ];
 
   const canTrace = tracking && role !== 'sales';
@@ -118,12 +120,12 @@ export default function Batches() {
       show: b => canWriteOff && Number(b.qty_remaining) > 0 && (isAdmin || b.branch_id === myBranchId) },
   ];
 
-  const chips: { id: View; label: string; n?: number }[] = [
-    { id: 'stock', label: 'In stock', n: counts.stock },
-    { id: 'soon', label: `Expiring within ${warnDays} days`, n: counts.soon },
-    { id: 'expired', label: 'Expired', n: counts.expired },
-    { id: 'held', label: 'On hold or recalled', n: counts.held },
-    { id: 'all', label: 'All, including empty' },
+  const VIEWS = [
+    { key: 'stock', label: 'In stock', count: counts.stock },
+    { key: 'soon', label: `Expiring in ${warnDays} days`, count: counts.soon, tone: 'warn' as const },
+    { key: 'expired', label: 'Expired', count: counts.expired, tone: 'danger' as const },
+    { key: 'held', label: 'On hold or recalled', count: counts.held, tone: 'danger' as const },
+    { key: 'all', label: 'All, including empty', count: (q.data ?? []).length },
   ];
 
   return (
@@ -138,25 +140,16 @@ export default function Batches() {
       </div>
 
       {!tracking && (
-        <div className="alert alert-info" style={{ fontSize: '0.85rem' }}>
+        <div className="alert alert-info">
           Every production run gets a batch number on every plan. Expiry alerts, hold, recall and trace are on
           the {planFor('batch_tracking')} plan and above.{isAdmin && <> <Link to="/settings">See plans</Link></>}
         </div>
       )}
 
-      <div role="group" aria-label="Show batches" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.85rem' }}>
-        {chips.map(c => (
-          <button key={c.id} type="button" aria-pressed={view === c.id}
-                  className={`${view === c.id ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                  onClick={() => setView(c.id)}>
-            {c.label}{c.n !== undefined && q.data ? ` (${num(c.n)})` : ''}
-          </button>
-        ))}
-      </div>
-
       <DataTable
         columns={columns}
         rows={rows}
+        views={q.data ? <StockViews views={VIEWS} value={view} onChange={k => setView(k as View)} label="Show batches" /> : null}
         loading={q.loading}
         error={q.error}
         onRetry={q.refetch}
@@ -265,7 +258,7 @@ function WriteOffModal({ batch, productName, unit, suggest, onClose, onDone }: {
   const [reason, setReason] = useState(suggest);
   const [note, setNote] = useState('');
   const mut = useMutation(batchesApi.writeOff);
-  const u = unit ? ` ${unit}` : '';
+  const u = (n: number) => (unit ? ` ${pluralUnit(unit, n)}` : '');
 
   const submit = async () => {
     if (reason === 'Other' && !note.trim()) return;
@@ -283,7 +276,7 @@ function WriteOffModal({ batch, productName, unit, suggest, onClose, onDone }: {
       <div className="modal-body">
         {mut.error && <ErrorState message={mut.error} />}
         <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: '1rem' }}>
-          Remove the last <strong>{num(batch.qty_remaining)}{u}</strong> of <strong>{productName}</strong>
+          Remove the last <strong>{num(batch.qty_remaining)}{u(Number(batch.qty_remaining))}</strong> of <strong>{productName}</strong>
           {batch.batch_no ? <> batch <strong>{batch.batch_no}</strong></> : null} from stock. Its cost is recorded
           against the write-off, and it can't be undone.
         </p>
@@ -315,7 +308,7 @@ function TraceModal({ productId, batchNo, companyName, onClose }: {
   const { data, loading, error } = useQuery<BatchTrace>(() => batchesApi.trace(productId, batchNo), [productId, batchNo]);
   const cell: React.CSSProperties = { padding: '0.45rem 0.5rem 0.45rem 0', borderTop: '1px solid #f1f5f9', verticalAlign: 'top' };
   const head: React.CSSProperties = { textAlign: 'left', color: '#64748b', fontWeight: 600, fontSize: '0.78rem', padding: '0 0.5rem 0.35rem 0' };
-  const u = data?.unit ? ` ${data.unit}` : '';
+  const u = (n: number) => (data?.unit ? ` ${pluralUnit(data.unit, n)}` : '');
 
   const recallText = (s: BatchTrace['sales'][number]) => [
     `Hello ${s.customer ?? 'there'},`, '',
@@ -342,7 +335,7 @@ function TraceModal({ productId, batchNo, companyName, onClose }: {
               <div><span style={{ color: '#94a3b8' }}>Status</span><br />
                 <span className={STATUS_BADGE[data.status]}>{BATCH_STATUS[data.status]}</span></div>
               {data.nafdac_no && <div><span style={{ color: '#94a3b8' }}>NAFDAC</span><br /><strong>{data.nafdac_no}</strong></div>}
-              <div><span style={{ color: '#94a3b8' }}>Made / sold</span><br /><strong>{num(data.made)}{u} / {num(data.sold_qty)}{u}</strong></div>
+              <div><span style={{ color: '#94a3b8' }}>Made / sold</span><br /><strong>{num(data.made)}{u(Number(data.made))} / {num(data.sold_qty)}{u(Number(data.sold_qty))}</strong></div>
             </div>
             {data.status_reason && (
               <div className="alert alert-warning" style={{ fontSize: '0.82rem' }}>{data.status_reason}</div>
@@ -359,7 +352,7 @@ function TraceModal({ productId, batchNo, companyName, onClose }: {
                       {data.sources.map((s, i) => (
                         <tr key={i}>
                           <td style={cell}>{s.material}</td>
-                          <td style={cell}>{num(s.qty)}{s.unit ? ` ${s.unit}` : ''}</td>
+                          <td style={cell}>{num(s.qty)}{s.unit ? ` ${pluralUnit(s.unit, Number(s.qty))}` : ''}</td>
                           <td style={cell}>{s.supplier ?? '—'}</td>
                           <td style={cell}>{s.supplier_batch_no ?? '—'}</td>
                           <td style={cell}>{s.material_expiry ? longDate(s.material_expiry) : '—'}</td>
@@ -372,7 +365,7 @@ function TraceModal({ productId, batchNo, companyName, onClose }: {
 
             <h3 style={{ fontSize: '0.9rem', margin: '0 0 0.4rem' }}>Still in stock</h3>
             <p style={{ fontSize: '0.84rem', marginBottom: '1.1rem' }}>
-              {data.stock.length === 0 ? 'None left anywhere.' : data.stock.map(s => `${s.branch}: ${num(s.qty)}${u}`).join(' · ')}
+              {data.stock.length === 0 ? 'None left anywhere.' : data.stock.map(s => `${s.branch}: ${num(s.qty)}${u(Number(s.qty))}`).join(' · ')}
             </p>
 
             <h3 style={{ fontSize: '0.9rem', margin: '0 0 0.4rem' }}>Sold to</h3>
@@ -399,7 +392,7 @@ function TraceModal({ productId, batchNo, companyName, onClose }: {
                           <td style={cell}>{s.doc_no ?? '—'}</td>
                           {data.shows_customers && <td style={cell}>{s.customer}{s.phone ? <><br /><span style={{ color: '#94a3b8' }}>{s.phone}</span></> : null}</td>}
                           <td style={cell}>{s.branch}</td>
-                          <td style={cell}>{num(s.qty)}{u}</td>
+                          <td style={cell}>{num(s.qty)}{u(Number(s.qty))}</td>
                           {data.shows_customers && (
                             <td style={cell}>
                               {s.phone && (

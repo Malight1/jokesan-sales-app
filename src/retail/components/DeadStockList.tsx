@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { DashboardSummary } from '../../lib/api';
 import { count } from '../../pages/Dashboard';
+import { pluralUnit } from '../../lib/units';
 
 // What's dead on the shelf — question 3 of 4 (plan §1.1), and the one
 // insight the app has never surfaced before: money sitting still.
@@ -34,7 +35,7 @@ export default function DeadStockList({ d }: { d: DashboardSummary }) {
                 </span>
               </div>
               <div className="rt-list-end">
-                <span className="rt-num">{count(i.on_hand)}{i.unit ? ` ${i.unit}` : ''}</span>
+                <span className="rt-num">{count(i.on_hand)}{i.unit ? ` ${pluralUnit(i.unit, Number(i.on_hand))}` : ''}</span>
               </div>
             </li>
           ))}

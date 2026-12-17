@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, CheckCircle2, Store, Factory, WifiOff, MessageCircle, CreditCard,
+  ArrowRight, CheckCircle2, Store, Factory, WifiOff, FileText, CreditCard,
   ShieldCheck, Building2, UserPlus, PackagePlus, TrendingUp, Check,
+  CalendarCheck, HandCoins, PackageSearch, Wallet, Search, Bell, Command,
 } from 'lucide-react';
 import ScreenshotFrame, { PhoneFrame } from '../ScreenshotFrame';
 import PlanCards from '../PlanCards';
@@ -13,10 +14,17 @@ import useMeta from '../useMeta';
 // Short, checkable claims only. Every one of these is a shipped feature.
 const PROOF = [
   { icon: WifiOff, label: 'Sells with no network' },
-  { icon: MessageCircle, label: 'WhatsApp invoices and reminders' },
+  { icon: FileText, label: 'PDF invoices, receipts and statements' },
   { icon: CreditCard, label: 'Paystack pay links' },
   { icon: ShieldCheck, label: 'NAFDAC batch and expiry tracking' },
   { icon: Building2, label: 'Multiple branches' },
+];
+
+// The three kinds of action the Monday brief picks from (src/lib/brief.ts).
+const BRIEF_POINTS = [
+  { icon: HandCoins, title: 'Who to chase', body: 'Customers who are late paying, how much, and how long it has been.' },
+  { icon: PackageSearch, title: 'What to restock', body: 'Products about to run out, worked out from how fast they really sell.' },
+  { icon: Wallet, title: 'Who to pay', body: 'Supplier bills due this week, so you keep your credit with them.' },
 ];
 
 type Audience = 'shop' | 'maker';
@@ -34,10 +42,10 @@ const AUDIENCES: Record<Audience, {
       'Ring up a sale in seconds: tap, scan a barcode, or search. Cash, transfer or credit.',
       'Buy stock from a supplier and see your margin on every item before you save.',
       'Know what is running out, what has not sold in 30 days, and how much cash is sitting on your shelves.',
-      'Sell on credit, then send a polite WhatsApp reminder in one tap.',
+      'Sell on credit, then send a polite payment reminder in one tap.',
       'Expiry dates for drugs and food, and the option to sell the earliest-expiring stock first.',
     ],
-    shot: { src: '/screenshots/retail-dashboard.webp', alt: 'ProfixBook shop dashboard: today’s takings, cash tied up in stock, who owes you', w: 1600, h: 1017 },
+    shot: { src: '/screenshots/retail-dashboard.webp', alt: 'ProfixBook shop dashboard: the Monday brief, then today’s takings and the last 7 days', w: 1800, h: 1125 },
     signup: '/login?signup=1&type=retail',
   },
   maker: {
@@ -52,7 +60,7 @@ const AUDIENCES: Record<Audience, {
       'Separate stock per branch or depot, with transfers that keep the original cost.',
       'A storekeeper view that shows what to buy, what to produce and what is about to expire.',
     ],
-    shot: { src: '/screenshots/storekeeper.webp', alt: 'ProfixBook storekeeper view: items to reorder or produce, and batches expiring soon', w: 1600, h: 922 },
+    shot: { src: '/screenshots/storekeeper.webp', alt: 'ProfixBook storekeeper view: stock health, items to buy or produce, and batches expiring soon', w: 1800, h: 1125 },
     signup: '/login?signup=1&type=manufacturing',
   },
 };
@@ -65,7 +73,7 @@ const PROBLEMS: { problem: string; solution: React.ReactNode }[] = [
   { problem: 'Someone sent a fake bank alert and I only found out at closing.',
     solution: <><b>Paystack pay links</b> confirm themselves the moment the money actually lands.</> },
   { problem: 'Customers owe me money and I am too shy to keep chasing them.',
-    solution: <>See <b>who owes what and for how long</b>, then send a ready-made WhatsApp reminder.</> },
+    solution: <>See <b>who owes what and for how long</b>, then send a polite, ready-made reminder.</> },
   { problem: 'Network goes and my sales stop.',
     solution: <>The till <b>keeps selling offline</b> and syncs everything when the network is back.</> },
   { problem: 'One branch runs out while another has too much.',
@@ -172,7 +180,7 @@ export default function Home() {
         </div>
         <div className="mkt-hero__visual">
           <ScreenshotFrame src="/screenshots/pos.webp" alt="ProfixBook point of sale with a customer's basket" width={1800} height={1125} eager className="mkt-hero__shot" />
-          <PhoneFrame src="/screenshots/pos-mobile.webp" alt="The same till on a phone" width={700} height={1256} eager className="mkt-hero__phone" />
+          <PhoneFrame src="/screenshots/pos-mobile.webp" alt="The same till on a phone" width={780} height={1400} eager className="mkt-hero__phone" />
         </div>
       </section>
 
@@ -207,7 +215,7 @@ export default function Home() {
         </Reveal>
         <div className="mkt-steps">
           {STEPS.map((s, i) => (
-            <Reveal key={s.title} delay={i * 80} className="mkt-step">
+            <Reveal key={s.title} className="mkt-step">
               <span className="mkt-step__num" aria-hidden="true">{i + 1}</span>
               <s.icon size={22} aria-hidden="true" className="mkt-step__icon" />
               <h3>{s.title}</h3>
@@ -223,15 +231,57 @@ export default function Home() {
             <span className="mkt-eyebrow">For the owner</span>
             <h2>See the money, not just the sales.</h2>
             <ul>
-              <li><Check size={16} aria-hidden="true" /> <span>Sales, real profit and profit after expenses, this month against last.</span></li>
-              <li><Check size={16} aria-hidden="true" /> <span>Who owes you, who you owe, and for how long.</span></li>
-              <li><Check size={16} aria-hidden="true" /> <span>Every branch side by side, so you know which one is carrying the business.</span></li>
-              <li><Check size={16} aria-hidden="true" /> <span>Staff get their own logins. Cashiers never see your costs.</span></li>
+              <li><Check size={16} aria-hidden="true" /> <span>Today’s takings across every branch, against yesterday and the last 7 days.</span></li>
+              <li><Check size={16} aria-hidden="true" /> <span>Cash tied up in stock, valued at what you paid, not what you’ll sell it for.</span></li>
+              <li><Check size={16} aria-hidden="true" /> <span>Who owes you and how late they are, with a payment reminder one tap away.</span></li>
+              <li><Check size={16} aria-hidden="true" /> <span>What’s running out, what’s sitting on the shelf, and your best sellers.</span></li>
+              <li><Check size={16} aria-hidden="true" /> <span>Till watch: returns, voids and credit your cashiers gave this week.</span></li>
             </ul>
             <Link to="/product" className="mkt-link">See everything ProfixBook does <ArrowRight size={14} /></Link>
           </div>
-          <ScreenshotFrame src="/screenshots/mfg-dashboard.webp" alt="Owner dashboard: sales, gross profit, money owed, and branches this month" width={1600} height={1397} className="mkt-owner__shot" />
+          <ScreenshotFrame src="/screenshots/owner-view.webp" alt="Owner dashboard: today’s takings for all branches, cash tied up in stock, and customers who owe with a Remind button" width={1480} height={715} className="mkt-owner__shot" />
         </Reveal>
+      </section>
+
+      <section id="monday-brief" className="mkt-section">
+        <div className="mkt-feature mkt-feature--flip">
+          <Reveal className="mkt-feature__copy">
+            <span className="mkt-eyebrow"><CalendarCheck size={14} aria-hidden="true" /> Your Monday brief</span>
+            <h2>Three things to do this week, waiting on your dashboard.</h2>
+            <p>Every Monday ProfixBook reads last week’s numbers and picks the three jobs that matter most. Tick them off as you go, or print it and save it as a PDF.</p>
+            <ul className="mkt-feature__points">
+              {BRIEF_POINTS.map(p => (
+                <li key={p.title}>
+                  <p.icon size={18} aria-hidden="true" />
+                  <div><h3>{p.title}</h3><p>{p.body}</p></div>
+                </li>
+              ))}
+            </ul>
+            <span className="mkt-plantag">On Growth and Business plans, and in the free trial</span>
+          </Reveal>
+          <Reveal className="mkt-duo">
+            <ScreenshotFrame src="/screenshots/retail-dashboard.webp" alt="The owner’s dashboard on a laptop, with the Monday brief at the top: chase late payers, restock, pay suppliers" width={1800} height={1125} className="mkt-duo__shot" />
+            <PhoneFrame src="/screenshots/dashboard-mobile.webp" alt="The same Monday brief on a phone" width={780} height={1400} className="mkt-duo__phone" />
+          </Reveal>
+        </div>
+      </section>
+
+      <section className="mkt-section mkt-section--alt">
+        <div className="mkt-feature">
+          <Reveal className="mkt-feature__copy">
+            <span className="mkt-eyebrow">Quicker every day</span>
+            <h2>Find anything in two keystrokes.</h2>
+            <ul className="mkt-feature__points mkt-feature__points--plain">
+              <li><Command size={18} aria-hidden="true" /> <div><p>Press <kbd>Ctrl</kbd> <kbd>K</kbd> and type: a product, a customer, a page, or a job like “check a bank statement”.</p></div></li>
+              <li><Bell size={18} aria-hidden="true" /> <div><p>One bell for everything that needs you: late payers, bills due, stock expiring, bank lines to check.</p></div></li>
+              <li><Search size={18} aria-hidden="true" /> <div><p>On a phone, tap the search button at the top of any screen.</p></div></li>
+            </ul>
+          </Reveal>
+          <Reveal className="mkt-duo">
+            <ScreenshotFrame src="/screenshots/quick-search.webp" alt="ProfixBook on a laptop with search open: typing cash shows Cash ahead, Check a bank statement, and Bank and Cash" width={1800} height={1125} className="mkt-duo__shot" />
+            <PhoneFrame src="/screenshots/search-mobile.webp" alt="The same search on a phone" width={780} height={1400} className="mkt-duo__phone" />
+          </Reveal>
+        </div>
       </section>
 
       <section className="mkt-section">

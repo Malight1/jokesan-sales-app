@@ -94,8 +94,9 @@ export default function Passport() {
   if (!hasFeature(tenant, 'passport')) return (
     <div className="pport">
       {header}
-      <PlanLock feature="passport" title="Financial Passport">
-        <p>Turn the sales and bank records you already keep into a Passport for lenders: an evidence score, a safe loan size, and a signed link they can open to check nothing was changed.</p>
+      <PlanLock feature="passport" title="Show a lender what your records prove" preview="passport"
+        points={['An evidence score and a safe loan size', 'A signed PDF to attach to your loan application', 'A QR code lenders scan to check nothing was changed']}>
+        <p>Turn the sales and bank records you already keep into an official Financial Passport.</p>
       </PlanLock>
     </div>
   );

@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarCheck, MessageCircle, Check, ArrowRight, AlertOctagon, HandCoins, Package, TrendingUp, Landmark } from 'lucide-react';
+import { CalendarCheck, Printer, Check, ArrowRight, AlertOctagon, HandCoins, Package, TrendingUp, Landmark } from 'lucide-react';
 import { brief as briefApi } from '../lib/api';
 import { useQuery } from '../lib/hooks';
 import { useAuth } from '../lib/AuthContext';
-import { whatsappLink } from '../lib/whatsapp';
+import { printHtml } from '../lib/receipt';
 import { useToast } from '../lib/ToastContext';
-import { BriefData, BriefAction, briefActions, briefHeadline, briefWhatsApp } from '../lib/brief';
+import { BriefData, BriefAction, briefActions, briefHeadline, briefPrintHtml } from '../lib/brief';
 import './MondayBrief.scss';
 
 const TONE_ICON: Record<BriefAction['tone'], React.ComponentType<{ size?: number }>> = {
@@ -34,7 +34,6 @@ export default function MondayBrief() {
 
   const weekOf = new Date(b.week_start + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const weekTo = new Date(b.week_end + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  const share = whatsappLink(null, briefWhatsApp(b, actions, tenant?.name, `${window.location.origin}/dashboard`));
 
   const finish = () => {
     try { localStorage.setItem(key, '1'); } catch { /* private mode: just hide */ }
@@ -79,9 +78,9 @@ export default function MondayBrief() {
       )}
 
       <footer className="mb-foot">
-        <a className="btn-secondary btn-sm mb-wa" href={share} target="_blank" rel="noopener noreferrer">
-          <MessageCircle size={14} aria-hidden="true" /> Send to my WhatsApp
-        </a>
+        <button type="button" className="btn-secondary btn-sm mb-print" onClick={() => printHtml(briefPrintHtml(b, actions, tenant?.name))}>
+          <Printer size={14} aria-hidden="true" /> Print or save PDF
+        </button>
         <button type="button" className="btn-ghost btn-sm" onClick={finish}>
           <Check size={14} aria-hidden="true" /> Done for this week
         </button>

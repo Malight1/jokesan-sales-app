@@ -22,7 +22,9 @@ import { ErrorState } from '../components/DataStates';
 import OfflineBanner from '../components/OfflineBanner';
 import { RetailDashboard } from '../retail';
 import SetupChecklist from '../components/help/SetupChecklist';
+import { BriefTeaser } from '../components/PlanHint';
 import './Dashboard.scss';
+import { pluralUnit } from '../lib/units';
 
 // ------------------------------------------------------------------
 // Three dashboards, one per job. The split is enforced on the server
@@ -151,7 +153,7 @@ function LowList({ items, showBranch = false, actions = false }: {
     <ul className="db-list">
       {items.map((i, k) => {
         const out = num(i.qty) <= 0;
-        const unit = i.unit ? ` ${i.unit}` : '';
+        const unit = (n: number) => (i.unit ? ` ${pluralUnit(i.unit, n)}` : '');
         return (
           <li key={`${i.kind}-${i.name}-${i.branch ?? ''}-${k}`}>
             <div className="db-list-main">
@@ -163,12 +165,12 @@ function LowList({ items, showBranch = false, actions = false }: {
                 {i.name}
               </span>
               <span className="db-list-meta">
-                {i.kind === 'material' ? 'Material' : 'Product'}, reorder at {count(i.min)}{unit}
+                {i.kind === 'material' ? 'Material' : 'Product'}, reorder at {count(i.min)}{unit(Number(i.min))}
                 {showBranch && i.branch ? `, ${i.branch}` : ''}
               </span>
             </div>
             <div className="db-list-end">
-              <span className={`db-num ${out ? 'is-out' : 'is-low'}`}>{out ? 'None left' : `${count(i.qty)}${unit} left`}</span>
+              <span className={`db-num ${out ? 'is-out' : 'is-low'}`}>{out ? 'None left' : `${count(i.qty)}${unit(Number(i.qty))} left`}</span>
               {actions && (
                 <Link to={i.kind === 'material' ? '/purchases' : '/production'} className="db-btn db-btn-secondary db-btn-sm">
                   {i.kind === 'material' ? 'Buy' : 'Produce'}
@@ -345,7 +347,7 @@ function ExpiryList({ items, showBranch }: { items: ExpiryOverview['items']; sho
               </span>
             </div>
             <div className="db-list-end">
-              <span className="db-num">{count(i.qty)}{i.unit ? ` ${i.unit}` : ''}</span>
+              <span className="db-num">{count(i.qty)}{i.unit ? ` ${pluralUnit(i.unit, Number(i.qty))}` : ''}</span>
               <span className={`db-status ${held || expired ? 'unpaid' : 'part'}`}>
                 {held ? BATCH_STATUS[i.status] : expiryLabel(i.expiry_date)}
               </span>
@@ -766,7 +768,7 @@ export default function Dashboard() {
         </div>
       )}
       {data.role === 'admin' && <SetupChecklist />}
-      {(data.role === 'admin' || data.role === 'accounts') && hasFeature(tenant, 'weekly_brief') && <MondayBrief />}
+      {(data.role === 'admin' || data.role === 'accounts') && (hasFeature(tenant, 'weekly_brief') ? <MondayBrief /> : <BriefTeaser />)}
       <DashboardView d={data} onRefresh={refetch} expiry={expiryQ.data} />
       {data.role === 'admin' && <TillWatchPanel />}
     </>

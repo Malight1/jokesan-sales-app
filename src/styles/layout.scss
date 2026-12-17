@@ -109,6 +109,12 @@
         svg { color: #93c5fd; }
       }
 
+      .nav-item-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .plan-tag { padding: 0.08rem 0.38rem; font-size: 0.62rem; gap: 0; svg { display: none; } }
+      // On a higher plan: still findable, visibly quieter.
+      &.is-locked:not(.active) { color: rgba(148, 163, 184, 0.78); svg:not(.plan-tag svg) { opacity: 0.7; } }
+      &.is-locked:hover .plan-tag.is-dark { background: rgba(255, 255, 255, 0.14); color: $white; }
+
       &:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.6); }
 
       .nav-badge {

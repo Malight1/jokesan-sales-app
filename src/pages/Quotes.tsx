@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import PlanLock from '../components/PlanLock';
+import { hasFeature } from '../lib/features';
 import { Plus, X, Eye, FileText, MessageCircle, ArrowRightCircle, Ban, CheckCircle2, Trash2, Share2 } from 'lucide-react';
 import { canSharePdf, sharePdf } from '../lib/sharePdf';
 import {
@@ -109,7 +111,7 @@ export default function Quotes() {
       validUntil: form.validUntil || null, notes: form.notes.trim() || null, terms: form.terms.trim() || null,
     });
     if (res) {
-      toast.success(`${kindName(form.kind)} saved. Send it from the list with the WhatsApp or PDF button.`);
+      toast.success(`${kindName(form.kind)} saved. Download or send the PDF from the list.`);
       setShowModal(false); resetForm(); refetch();
     } else {
       toast.error(createMut.error ?? 'Could not save it.');
@@ -187,8 +189,8 @@ export default function Quotes() {
 
   const rowActions: RowAction<Quote>[] = [
     { icon: <Eye size={15} />, label: 'Open', onClick: q => setViewId(q.id) },
-    { icon: <MessageCircle size={15} />, label: 'Send on WhatsApp', onClick: sendWhatsApp, show: isOpen },
     { icon: <FileText size={15} />, label: 'Download PDF', onClick: downloadPdf },
+    { icon: <MessageCircle size={15} />, label: 'Send on WhatsApp', onClick: sendWhatsApp, show: isOpen },
     { icon: <CheckCircle2 size={15} />, label: 'Customer accepted', onClick: q => changeStatus(q, 'accepted'),
       show: q => q.status === 'draft' || q.status === 'sent' },
     { icon: <ArrowRightCircle size={15} />, label: 'Turn into a sale', onClick: setConvertFor, show: isOpen },
@@ -198,6 +200,15 @@ export default function Quotes() {
       show: q => q.status !== 'converted' && q.status !== 'cancelled', variant: 'danger' },
   ];
 
+  if (!hasFeature(tenant, 'quotes')) return (
+    <div>
+      <div className="page-header"><div className="page-title"><h1>Quotes</h1><p>Price a job before the customer commits</p></div></div>
+      <PlanLock feature="quotes" title="Send quotes that turn into sales" preview="list"
+        points={['Quotes and proforma invoices as a branded PDF', 'Send on WhatsApp and see who accepted', 'Turn an accepted quote into a sale in one tap']}>
+        <p>Price a job, send it, and follow it up without retyping anything.</p>
+      </PlanLock>
+    </div>
+  );
   if (loading) return <Loading label="Loading quotes…" />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
 
@@ -403,9 +414,9 @@ function QuoteViewModal({ quote, customerName, productName, onClose, onWhatsApp,
         <BankAccountCard compact />
       </div>
       <div className="modal-footer q-view-footer">
-        <button className="btn-ghost" onClick={onPdf}><FileText size={15} /> PDF</button>
-        {isOpen(quote) && <button className="btn-secondary" onClick={onWhatsApp}><MessageCircle size={15} /> WhatsApp</button>}
+        <button className="btn-secondary" onClick={onPdf}><FileText size={15} /> Download PDF</button>
         {onSendPdf && <button className="btn-secondary" onClick={onSendPdf}><Share2 size={15} /> Send PDF</button>}
+        {isOpen(quote) && <button className="btn-ghost" onClick={onWhatsApp}><MessageCircle size={15} /> WhatsApp</button>}
         {isOpen(quote) && <button className="btn-primary" onClick={onConvert}><ArrowRightCircle size={15} /> Turn into a sale</button>}
       </div>
     </Modal>
