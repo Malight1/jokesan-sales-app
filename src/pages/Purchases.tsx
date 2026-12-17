@@ -19,6 +19,7 @@ import Modal from '../components/Modal';
 import SearchSelect, { SearchOption } from '../components/SearchSelect';
 import './Purchases.scss';
 import { pluralUnit } from '../lib/units';
+import StockViews from '../components/StockViews';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const qtyFmt = (n: number) => (n || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
@@ -60,6 +61,10 @@ const statusMap: Record<string, { label: string; cls: string }> = {
   part: { label: 'Part paid', cls: 'badge-warning' },
   unpaid: { label: 'Unpaid', cls: 'badge-danger' },
 };
+// Read the payment status off the money, so it can never disagree with
+// the You owe column beside it.
+const payState = (p: { balance: number; total_paid: number }) =>
+  p.balance <= 0 ? statusMap.full : p.total_paid > 0 ? statusMap.part : statusMap.unpaid;
 
 // Ordered before received (migration 0029). A purchase with no status
 // column yet (pre-migration data) reads as 'received', same as its
@@ -121,6 +126,7 @@ export default function Purchases() {
 
   const [buying, setBuying] = useState<{ productId: string | null; qty?: number; supplierId?: string | null } | null>(null);
   const [viewId, setViewId] = useState<string | null>(null);
+  const [view, setView] = useState('all');
   const [voidFor, setVoidFor] = useState<PurchaseOrder | null>(null);
   const [payFor, setPayFor] = useState<PurchaseOrder | null>(null);
   const [returnFor, setReturnFor] = useState<PurchaseOrder | null>(null);
@@ -187,8 +193,8 @@ export default function Purchases() {
   }, [rows]);
 
   const columns: Column<PurchaseOrder>[] = [
-    { key: 'doc_no', header: 'No.', value: p => p.doc_no ?? '', render: p => <span className="pur-num">{p.doc_no}</span> },
-    { key: 'purchase_date', header: 'Date', value: p => p.purchase_date, render: p => fmtDate(p.purchase_date) },
+    { key: 'doc_no', header: 'Number', value: p => p.doc_no ?? '',
+      render: p => <span className="item-cell"><strong className="tabular">{p.doc_no}</strong><small>{fmtDate(p.purchase_date)}</small></span> },
     { key: 'supplier', header: 'Supplier', value: p => supplierName(p.supplier_id),
       render: p => p.supplier_id ? supplierName(p.supplier_id) : <span className="pur-muted">No supplier</span> },
     // A shop that has never ordered ahead only ever buys through Buy
@@ -198,13 +204,12 @@ export default function Purchases() {
         const s = orderStatusMap[p.status ?? 'received'];
         return <span className={s?.cls ?? 'badge-gray'}>{s?.label ?? p.status}</span>;
       } } as Column<PurchaseOrder>]),
-    { key: 'total_amount', header: 'Total', align: 'right', value: p => p.total_amount, render: p => <span className="pur-num">{fmt(p.total_amount)}</span> },
-    { key: 'total_paid', header: 'Paid', align: 'right', value: p => p.total_paid, render: p => <span className="pur-num">{fmt(p.total_paid)}</span> },
+    { key: 'total_amount', header: 'Total', align: 'right', value: p => p.total_amount, render: p => <strong className="pur-num">{fmt(p.total_amount)}</strong> },
     { key: 'balance', header: 'You owe', align: 'right', value: p => p.balance, render: p => p.voided ? <span className="pur-muted">{fmt(0)}</span> : <BalanceFigure balance={p.balance} /> },
-    { key: 'payment_status', header: 'Payment', value: p => p.voided ? 'Voided' : (statusMap[p.payment_status]?.label ?? p.payment_status),
+    { key: 'payment_status', header: 'Payment', value: p => p.voided ? 'Voided' : payState(p).label,
       render: p => p.voided
-        ? <span className="badge-gray" style={{ textDecoration: 'line-through' }}>Voided</span>
-        : <span className={statusMap[p.payment_status]?.cls ?? 'badge-gray'}>{statusMap[p.payment_status]?.label ?? p.payment_status}</span> },
+        ? <span className="badge-gray is-struck">Voided</span>
+        : <span className={payState(p).cls}>{payState(p).label}</span> },
   ];
 
   const rowActions: RowAction<PurchaseOrder>[] = [
@@ -218,6 +223,16 @@ export default function Purchases() {
     { icon: <Ban size={15} />, label: 'Void purchase', onClick: setVoidFor, show: p => !p.voided && isAdmin && (p.status ?? 'received') === 'received', variant: 'danger' },
   ];
 
+  const all = rows ?? [];
+  const owes = (p: PurchaseOrder) => !p.voided && p.balance > 0;
+  const waitingFor = (p: PurchaseOrder) => !p.voided && (p.status === 'ordered' || p.status === 'partial');
+  const VIEWS = [
+    { key: 'all', label: 'All purchases', count: all.length },
+    { key: 'owe', label: 'You still owe', count: all.filter(owes).length, tone: 'danger' as const },
+    ...(all.some(waitingFor) ? [{ key: 'waiting', label: 'Waiting for delivery', count: all.filter(waitingFor).length, tone: 'warn' as const }] : []),
+  ];
+  const shownPurchases = rows ? rows.filter(p => view === 'owe' ? owes(p) : view === 'waiting' ? waitingFor(p) : true) : rows;
+
   return (
     <div>
       <div className="page-header">
@@ -226,7 +241,7 @@ export default function Purchases() {
           <p>{rows ? `${rows.length} ${rows.length === 1 ? 'purchase' : 'purchases'}` : ' '}</p>
         </div>
         {canCreatePurchase && (
-          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <div className="page-actions">
             {/* Order now, receive later: materials and products (0067). */}
             <button className="btn-secondary" onClick={() => setShowOrderModal(true)}><PackagePlus size={16} /> Order Stock</button>
             <button className="btn-primary" onClick={() => setBuying({ productId: null })} data-tour="purch-new">
@@ -237,26 +252,26 @@ export default function Purchases() {
       </div>
 
       {rows && rows.length > 0 && (
-        <div className="pur-stats">
-          <div className={`pur-stat ${stats.owedTotal > 0 ? 'is-owed' : 'is-clear'}`}>
-            <span className="pur-stat-label">You owe suppliers</span>
-            <span className="pur-stat-value">{fmt(stats.owedTotal)}</span>
-            <span className="pur-stat-sub">
+        <div className="stat-cards">
+          <div className="stat-card">
+            <div className="stat-label">You owe suppliers</div>
+            <div className={`stat-value${stats.owedTotal > 0 ? ' text-danger' : ''}`}>{fmt(stats.owedTotal)}</div>
+            <div className="stat-sub">
               {stats.owedCount === 0
                 ? 'Every purchase is paid for'
                 : `${stats.owedCount} unpaid ${stats.owedCount === 1 ? 'purchase' : 'purchases'} · ${stats.owedSuppliers} ${stats.owedSuppliers === 1 ? 'supplier' : 'suppliers'}`}
-            </span>
+            </div>
           </div>
-          <div className="pur-stat">
-            <span className="pur-stat-label">Bought this month</span>
-            <span className="pur-stat-value">{fmt(stats.monthTotal)}</span>
-            <span className="pur-stat-sub">{stats.monthCount} {stats.monthCount === 1 ? 'purchase' : 'purchases'}</span>
+          <div className="stat-card">
+            <div className="stat-label">Bought this month</div>
+            <div className="stat-value">{fmt(stats.monthTotal)}</div>
+            <div className="stat-sub">{stats.monthCount} {stats.monthCount === 1 ? 'purchase' : 'purchases'}</div>
           </div>
           {!retail && (
-            <div className="pur-stat">
-              <span className="pur-stat-label">Awaiting delivery</span>
-              <span className="pur-stat-value">{stats.awaiting}</span>
-              <span className="pur-stat-sub">{stats.awaiting === 1 ? 'order' : 'orders'} not fully received</span>
+            <div className="stat-card">
+              <div className="stat-label">Awaiting delivery</div>
+              <div className="stat-value">{stats.awaiting}</div>
+              <div className="stat-sub">{stats.awaiting === 1 ? 'order' : 'orders'} not fully received</div>
             </div>
           )}
         </div>
@@ -264,7 +279,24 @@ export default function Purchases() {
 
       <DataTable
         columns={columns}
-        rows={rows}
+        rows={shownPurchases}
+        views={all.length > 0 ? <StockViews views={VIEWS} value={view} onChange={setView} label="Show purchases" /> : null}
+        onRowClick={p => setViewId(p.id)}
+        rowLabel={p => `Open ${p.doc_no ?? 'purchase'}`}
+        mobileRow={p => (
+          <>
+            <span className="dt-m-main">
+              <strong>{p.supplier_id ? supplierName(p.supplier_id) : 'No supplier'}</strong>
+              <small>{p.doc_no} · {fmtDate(p.purchase_date)}</small>
+            </span>
+            <span className="dt-m-side">
+              <strong className="tabular">{fmt(p.total_amount)}</strong>
+              {p.voided ? <span className="badge-gray">Voided</span>
+                : p.balance > 0 ? <small className="text-danger">{fmt(p.balance)} owed</small>
+                : <small>Paid</small>}
+            </span>
+          </>
+        )}
         loading={loading}
         error={error}
         onRetry={refetch}
@@ -1203,7 +1235,7 @@ function PurchaseDetail({ id, retail, onClose, supplierName, productName, payTyp
   const po = data as (PurchaseOrder & { purchase_items?: any[]; purchase_payments?: any[] }) | null;
   const items = po?.purchase_items ?? [];
   const payments = po?.purchase_payments ?? [];
-  const status = po ? (po.voided ? { label: 'Voided', cls: 'badge-gray' } : statusMap[po.payment_status]) : null;
+  const status = po ? (po.voided ? { label: 'Voided', cls: 'badge-gray' } : payState(po)) : null;
   const vat = Number(po?.vat_amount || 0);
   const canSetVat = !!(po && !po.voided && (po.status ?? 'received') === 'received'
     && (profile?.role === 'admin' || profile?.role === 'accounts') && (tenant?.vat_enabled || vat > 0));

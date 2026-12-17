@@ -14,6 +14,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import NumberInput from '../components/NumberInput';
 import Modal from '../components/Modal';
 import { prettyDate } from '../lib/invoice';
+import StockViews from '../components/StockViews';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
@@ -51,6 +52,7 @@ export default function Expenses() {
   const [showModal, setShowModal] = useState(false);
   const [editRow, setEditRow] = useState<Expense | null>(null);
   const [voidRow, setVoidRow] = useState<Expense | null>(null);
+  const [typeView, setTypeView] = useState('all');
   const [form, setForm] = useState(blankForm());
   // Repeat expenses (migration 0062): made on their dates when the page opens.
   const [repeat, setRepeat] = useState<'' | 'monthly' | 'weekly'>('');
@@ -142,29 +144,44 @@ export default function Expenses() {
 
   const columns: Column<Expense>[] = [
     { key: 'expense_date', header: 'Date', value: e => e.expense_date, render: (r: any) => <span className="nowrap">{prettyDate(r.expense_date)}</span> },
-    { key: 'type', header: 'Type', value: e => typeName(e.expense_type_id), render: e => <span className="badge-gray">{typeName(e.expense_type_id)}</span> },
-    { key: 'description', header: 'Description', value: e => e.description ?? '',
+    { key: 'description', header: 'What for', value: e => e.description ?? '',
       render: e => (
-        <span className={e.voided ? 'strike' : undefined}>
-          {e.description}
-          {e.voided && <span className="badge-gray" style={{ marginLeft: 6 }}>Voided</span>}
-          {!e.voided && e.source && SOURCE_LABEL[e.source] && <span className="badge-gray" style={{ marginLeft: 6 }}>{SOURCE_LABEL[e.source]}</span>}
+        <span className="item-cell">
+          <strong className={e.voided ? 'strike' : undefined}>{e.description || typeName(e.expense_type_id)}</strong>
+          <small>
+            {typeName(e.expense_type_id)}
+            {e.voided ? ' · Voided' : e.source && SOURCE_LABEL[e.source] ? ` · ${SOURCE_LABEL[e.source]}` : ''}
+          </small>
         </span>
       ) },
     { key: 'amount', header: 'Amount', align: 'right', value: e => e.amount,
       render: e => (
         <span className={e.voided ? 'strike' : undefined}>
           <strong>{fmt(e.amount)}</strong>
-          {Number(e.vat_amount) > 0 && <small style={{ display: 'block', color: '#64748b' }}>incl. VAT {fmt(Number(e.vat_amount))}</small>}
+          {Number(e.vat_amount) > 0 && <small className="exp-vat">incl. VAT {fmt(Number(e.vat_amount))}</small>}
         </span>
       ) },
-    { key: 'payment', header: 'Payment', value: e => payName(e.payment_type_id) },
+    { key: 'payment', header: 'Paid by', value: e => payName(e.payment_type_id) },
   ];
 
   const rowActions: RowAction<Expense>[] = [
     { icon: <Pencil size={15} />, label: 'Edit', onClick: openEdit, show: e => !e.voided },
     { icon: <Ban size={15} />, label: 'Void', onClick: setVoidRow, variant: 'danger', show: e => !e.voided },
   ];
+
+  // Where the money went this month: one view per kind of cost, biggest first.
+  const byType = new Map<string, { n: number; total: number }>();
+  for (const e of (shown ?? []).filter(x => !x.voided)) {
+    const k = typeName(e.expense_type_id) || 'Other';
+    const cur = byType.get(k) ?? { n: 0, total: 0 };
+    byType.set(k, { n: cur.n + 1, total: cur.total + Number(e.amount || 0) });
+  }
+  const typeViews = [
+    { key: 'all', label: 'All', count: (shown ?? []).length },
+    ...Array.from(byType.entries()).sort((a, b) => b[1].total - a[1].total).slice(0, 6)
+      .map(([k, v]) => ({ key: k, label: `${k} ${fmt(v.total)}`, count: v.n })),
+  ];
+  const typeShown = typeView === 'all' ? shown : (shown ?? []).filter(e => (typeName(e.expense_type_id) || 'Other') === typeView);
 
   const pending = createMut.pending || updateMut.pending;
   const formError = editRow ? updateMut.error : createMut.error;
@@ -203,10 +220,25 @@ export default function Expenses() {
 
       <DataTable
         columns={columns}
-        rows={rows ? shown ?? [] : null}
+        rows={rows ? typeShown ?? [] : null}
+        views={byType.size > 1 ? <StockViews views={typeViews} value={typeView} onChange={setTypeView} label="Show expenses by kind" /> : null}
+        onRowClick={e => { if (!e.voided) openEdit(e); }}
+        rowLabel={e => `Edit ${e.description || 'expense'}`}
+        mobileRow={e => (
+          <>
+            <span className="dt-m-main">
+              <strong className={e.voided ? 'strike' : undefined}>{e.description || typeName(e.expense_type_id)}</strong>
+              <small>{typeName(e.expense_type_id)} · {prettyDate(e.expense_date)}{e.voided ? ' · Voided' : ''}</small>
+            </span>
+            <span className="dt-m-side">
+              <strong className={`tabular${e.voided ? ' strike' : ''}`}>{fmt(e.amount)}</strong>
+              <small>{payName(e.payment_type_id)}</small>
+            </span>
+          </>
+        )}
         loading={loading}
         toolbarExtra={
-          <select className="input-sm" value={month} onChange={e => setMonth(e.target.value)} aria-label="Show expenses for">
+          <select className="input-sm" value={month} onChange={e => { setMonth(e.target.value); setTypeView('all'); }} aria-label="Show expenses for">
             {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
             <option value="all">All time</option>
           </select>

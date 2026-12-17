@@ -20,6 +20,7 @@ import { dueText } from '../lib/debts';
 import { PayModal } from './Purchases';
 import './Purchases.scss';
 import '../styles/accounts.scss';
+import StockViews from '../components/StockViews';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const fmtDate = (d: string | null | undefined) =>
@@ -55,6 +56,7 @@ export default function Suppliers() {
   const [editRow, setEditRow] = useState<Supplier | null>(null);
   const [deleteRow, setDeleteRow] = useState<Supplier | null>(null);
   const [viewing, setViewing] = useState<Supplier | null>(null);
+  const [view, setView] = useState('all');
   const [form, setForm] = useState(emptyForm);
 
   const accounts = useMemo(() => {
@@ -167,7 +169,7 @@ export default function Suppliers() {
           return (
             <span className="acct-balance-cell">
               <span className="acct-owed">{fmt(a.owed)}</span>
-              {canPay && <button type="button" className="acct-cell-btn" onClick={() => setViewing(s)}>Pay</button>}
+              {canPay && <button type="button" className="acct-cell-btn" onClick={e => { e.stopPropagation(); setViewing(s); }}>Pay</button>}
             </span>
           );
         }
@@ -209,12 +211,12 @@ export default function Suppliers() {
         <div className="stat-cards">
           <div className="stat-card">
             <div className="stat-label">You owe suppliers</div>
-            <div className="stat-value" style={{ color: totalOwed > 0 ? '#dc2626' : undefined }}>{fmt(totalOwed)}</div>
+            <div className={`stat-value${totalOwed > 0 ? ' text-danger' : ''}`}>{fmt(totalOwed)}</div>
             <div className="stat-sub">{owingCount > 0 ? `Unpaid purchases with ${owingCount} ${owingCount === 1 ? 'supplier' : 'suppliers'}. Tap Pay to settle.` : 'Every supplier is paid up'}</div>
           </div>
           <div className="stat-card">
             <div className="stat-label">Suppliers owe you</div>
-            <div className="stat-value" style={{ color: creditTotal > 0 ? '#16a34a' : undefined }}>{fmt(creditTotal)}</div>
+            <div className={`stat-value${creditTotal > 0 ? ' text-success' : ''}`}>{fmt(creditTotal)}</div>
             <div className="stat-sub">From goods you returned after paying</div>
           </div>
         </div>
@@ -222,7 +224,29 @@ export default function Suppliers() {
 
       <DataTable
         columns={columns}
-        rows={rows}
+        rows={rows ? rows.filter(s => view === 'owe' ? (accounts.get(s.id)?.owed ?? 0) > 0 : true) : rows}
+        views={rows && rows.length > 0 && owingCount > 0
+          ? <StockViews views={[{ key: 'all', label: 'All suppliers', count: rows.length }, { key: 'owe', label: 'You owe', count: owingCount, tone: 'danger' }]}
+                        value={view} onChange={setView} label="Show suppliers" />
+          : null}
+        onRowClick={setViewing}
+        rowLabel={s => `Open ${supplierTitle(s)}`}
+        mobileRow={s => {
+          const a = accounts.get(s.id);
+          return (
+            <>
+              <span className="dt-m-main">
+                <strong>{supplierTitle(s)}</strong>
+                <small>{[s.phone, a?.last ? `Last bought ${fmtDate(a.last)}` : null].filter(Boolean).join(' · ') || 'No purchases yet'}</small>
+              </span>
+              <span className="dt-m-side">
+                {a && a.owed > 0 ? <><strong className="text-danger tabular">{fmt(a.owed)}</strong><small>you owe</small></>
+                  : a && a.credit > 0 ? <><strong className="text-success tabular">{fmt(a.credit)}</strong><small>they owe you</small></>
+                  : <small>Paid up</small>}
+              </span>
+            </>
+          );
+        }}
         loading={loading}
         error={error}
         onRetry={refetch}

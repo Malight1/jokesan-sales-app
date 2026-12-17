@@ -769,3 +769,10 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
     .stat-sub { grid-column: 1 / -1; margin-top: 0.15rem; }
   }
 }
+.page-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.is-struck { text-decoration: line-through; }
+.exp-vat { display: block; color: $gray-500; font-size: $font-size-xs; font-weight: 400; }
+.text-danger { color: $danger; }
+.text-success { color: $success; }
+.stat-card .stat-value.text-danger { color: $danger; }
+.stat-card .stat-value.text-success { color: $success; }
