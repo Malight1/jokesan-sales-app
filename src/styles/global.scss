@@ -740,3 +740,32 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
 .adj-batch-note { margin: -0.25rem 0 0.75rem; }
 .stat-card .stat-value.is-small { font-size: 1.15rem; }
 .stat-card .stat-sub.is-flush { margin-top: 0; }
+
+// Document windows (sale, quote): documents on the left, the one money
+// action on the right; on phones the action goes on top, full width.
+.modal-footer.doc-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
+  .doc-footer-docs { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
+  .modal-overlay .modal-footer.doc-footer {
+    flex-direction: column-reverse; align-items: stretch;
+    .doc-footer-docs { display: grid; grid-template-columns: 1fr 1fr; > .btn-ghost { grid-column: 1 / -1; } }
+    > .btn-primary { width: 100%; justify-content: center; }
+  }
+}
+// Badges inside a stacked cell keep their own width.
+.item-cell > [class^='badge'] { align-self: flex-start; }
+// Phone row menu: a plain icon, not a boxed button.
+.dt-mlist .dt-m-menu { background: transparent !important; border: none !important; box-shadow: none !important; color: $gray-500; }
+// Phones: summary boxes as tight rows, not a screen each.
+@media (max-width: 768px) {
+  .stat-cards { gap: 0.5rem; }
+  .stat-cards .stat-card {
+    display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 0.75rem;
+    padding: 0.75rem 0.9rem;
+    .stat-label { grid-column: 1; margin: 0; }
+    .stat-value { grid-column: 2; grid-row: 1; font-size: 1.1rem; margin: 0; }
+    .stat-sub { grid-column: 1 / -1; margin-top: 0.15rem; }
+  }
+}

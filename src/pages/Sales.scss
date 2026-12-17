@@ -8,23 +8,12 @@
   .sd-num { color: $gray-500; font-variant-numeric: tabular-nums; }
   .r { text-align: right; }
   .dt-input { width: 120px; text-align: right; }
-  // Sale window: documents on the left, the one money action on the right.
-  .sd-footer {
-    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
-    .sd-docs { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  }
   .sd-title { display: inline-flex; align-items: center; gap: 0.6rem; font-variant-numeric: tabular-nums;
     > span { font-size: $font-size-xs; font-weight: 600; }
   }
   .sd-meta small { font-size: $font-size-xs; }
   .text-success { color: $success; }
   .sd-fields-save { display: flex; justify-content: flex-end; margin-top: 0.5rem; }
-  @media (max-width: 640px) {
-    .sd-footer { flex-direction: column-reverse; align-items: stretch;
-      .sd-docs { display: grid; grid-template-columns: 1fr 1fr; > .btn-ghost { grid-column: 1 / -1; } }
-      > .btn-primary { width: 100%; justify-content: center; }
-    }
-  }
 
   .badge-success { @include badge($success-light, $success); }
   .badge-warning { @include badge($warning-light, $warning); }

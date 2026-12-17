@@ -277,14 +277,26 @@ export default function DataTable<T>({
           </div>
           {mobileRow && (
             <ul className="dt-mlist">
-              {pageRows.map(row => (
-                <li key={getRowKey(row)}>
-                  {onRowClick
-                    ? <button type="button" className="dt-mrow" onClick={() => onRowClick(row)}
-                              aria-label={rowLabel ? rowLabel(row) : undefined}>{mobileRow(row)}</button>
-                    : <div className="dt-mrow">{mobileRow(row)}</div>}
-                </li>
-              ))}
+              {pageRows.map(row => {
+                const rowKey = getRowKey(row);
+                const hasActions = !!rowActions?.some(a => !a.show || a.show(row));
+                const isOpen = activeMenu?.key === rowKey;
+                return (
+                  <li key={rowKey} className={hasActions ? 'has-menu' : undefined}>
+                    {onRowClick
+                      ? <button type="button" className="dt-mrow" onClick={() => onRowClick(row)}
+                                aria-label={rowLabel ? rowLabel(row) : undefined}>{mobileRow(row)}</button>
+                      : <div className="dt-mrow">{mobileRow(row)}</div>}
+                    {hasActions && (
+                      <button type="button" className={`dt-action dt-actions-trigger dt-m-menu ${isOpen ? 'active' : ''}`}
+                        aria-label="Actions" aria-haspopup="menu" aria-expanded={isOpen}
+                        onClick={e => toggleRowMenu(rowKey, e.currentTarget)}>
+                        <MoreVertical size={18} />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
 

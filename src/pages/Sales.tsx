@@ -1208,8 +1208,8 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
           )}
         </div>
         {actions && data && (
-          <div className="modal-footer sd-footer">
-            <div className="sd-docs">
+          <div className="modal-footer doc-footer">
+            <div className="doc-footer-docs">
               <button type="button" className="btn-secondary" onClick={actions.onPdf}><FileText size={15} /> Invoice PDF</button>
               {actions.onSendPdf && <button type="button" className="btn-secondary" onClick={actions.onSendPdf}><Share2 size={15} /> Send PDF</button>}
               <button type="button" className="btn-ghost" onClick={actions.onWhatsApp} aria-label="Send on WhatsApp"><MessageCircle size={15} /> WhatsApp</button>

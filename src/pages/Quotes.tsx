@@ -22,6 +22,7 @@ import NumberInput from '../components/NumberInput';
 import BankAccountCard from '../components/BankAccountCard';
 import { DocTotals, DocLink } from '../components/DocParts';
 import './Quotes.scss';
+import StockViews from '../components/StockViews';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const fmtDate = (d: string | null | undefined) =>
@@ -62,6 +63,7 @@ export default function Quotes() {
 
   const [showModal, setShowModal] = useState(false);
   const [viewId, setViewId] = useState<string | null>(null);
+  const [view, setView] = useState('all');
   const [convertFor, setConvertFor] = useState<Quote | null>(null);
 
   const blankItem = (): LineItem => ({ finished_good_id: '', quantity: 1, unit_price: 0 });
@@ -177,9 +179,14 @@ export default function Quotes() {
   };
 
   const columns: Column<Quote>[] = [
-    { key: 'doc_no', header: 'No.', value: q => q.doc_no ?? '', render: q => <DocLink onClick={() => setViewId(q.id)} label={`Open ${q.doc_no}`}>{q.doc_no}</DocLink> },
-    { key: 'kind', header: 'Type', value: q => kindName(q.kind), render: q => <span className="badge-gray">{q.kind === 'proforma' ? 'Proforma' : 'Quote'}</span> },
-    { key: 'customer', header: 'Customer', value: q => customerName(q.customer_id) },
+    { key: 'doc_no', header: 'Number', value: q => q.doc_no ?? '',
+      render: q => (
+        <span className="item-cell">
+          <DocLink onClick={() => setViewId(q.id)} label={`Open ${q.doc_no}`}>{q.doc_no}</DocLink>
+          <small>{kindName(q.kind)}</small>
+        </span>
+      ) },
+    { key: 'customer', header: 'Customer', value: q => customerName(q.customer_id), render: q => <span className="nowrap">{customerName(q.customer_id)}</span> },
     { key: 'issue_date', header: 'Date', value: q => q.issue_date, render: q => fmtDate(q.issue_date) },
     { key: 'valid_until', header: 'Valid until', value: q => q.valid_until ?? '',
       render: q => q.valid_until ? fmtDate(q.valid_until) : <span className="q-muted">No end date</span> },
@@ -219,6 +226,16 @@ export default function Quotes() {
   const expiredValue = (rows ?? []).filter(isExpired).reduce((s, q) => s + q.total, 0);
   const won = (rows ?? []).filter(q => q.status === 'converted');
 
+  const waiting = (q: Quote) => isOpen(q) && !isExpired(q);
+  const VIEWS = [
+    { key: 'all', label: 'All', count: (rows ?? []).length },
+    { key: 'waiting', label: 'Waiting on customer', count: (rows ?? []).filter(waiting).length },
+    { key: 'expired', label: 'Expired', count: expiredCount, tone: 'warn' as const },
+    { key: 'won', label: 'Became a sale', count: won.length },
+  ];
+  const shownQuotes = (rows ?? []).filter(q =>
+    view === 'waiting' ? waiting(q) : view === 'expired' ? isExpired(q) : view === 'won' ? q.status === 'converted' : true);
+
   return (
     <div className="quotes-page">
       <div className="page-header">
@@ -251,14 +268,29 @@ export default function Quotes() {
 
       <DataTable
         columns={columns}
-        rows={rows ?? []}
+        rows={shownQuotes}
+        views={(rows ?? []).length > 0 ? <StockViews views={VIEWS} value={view} onChange={setView} label="Show quotes" /> : null}
+        onRowClick={q => setViewId(q.id)}
+        rowLabel={q => `Open ${q.doc_no}`}
+        mobileRow={q => (
+          <>
+            <span className="dt-m-main">
+              <strong>{customerName(q.customer_id)}</strong>
+              <small>{q.doc_no} · {q.valid_until ? `valid to ${fmtDate(q.valid_until)}` : fmtDate(q.issue_date)}</small>
+            </span>
+            <span className="dt-m-side">
+              <strong className="tabular">{fmt(q.total)}</strong>
+              <span className={statusOf(q).cls}>{statusOf(q).label}</span>
+            </span>
+          </>
+        )}
         getRowKey={q => q.id}
         rowActions={rowActions}
         searchKeys={[q => q.doc_no ?? '', q => customerName(q.customer_id)]}
         searchPlaceholder="Search by number or customer…"
         exportName="quotes"
         exportTitle="Quotes"
-        emptyMessage="No quotes yet. Create one, send it on WhatsApp, and turn it into a sale when the customer agrees."
+        emptyMessage={view !== 'all' ? 'No quotes in this view.' : 'No quotes yet. Create one, send the PDF, and turn it into a sale when the customer agrees.'}
       />
 
       {showModal && (
@@ -376,7 +408,7 @@ function QuoteViewModal({ quote, customerName, productName, onClose, onWhatsApp,
   const { data: detail, loading } = useQuery<any>(() => quotesApi.detail(quote.id), [quote.id]);
   const st = statusOf(quote);
   return (
-    <Modal onClose={onClose} maxWidth={560}>
+    <Modal onClose={onClose} maxWidth={680}>
       <div className="modal-header">
         <div className="q-view-title">
           <h2>{kindName(quote.kind)} <span className="q-num">{quote.doc_no}</span></h2>
@@ -413,10 +445,12 @@ function QuoteViewModal({ quote, customerName, productName, onClose, onWhatsApp,
         <h3 className="doc-section-title">Where the customer pays</h3>
         <BankAccountCard compact />
       </div>
-      <div className="modal-footer q-view-footer">
-        <button className="btn-secondary" onClick={onPdf}><FileText size={15} /> Download PDF</button>
-        {onSendPdf && <button className="btn-secondary" onClick={onSendPdf}><Share2 size={15} /> Send PDF</button>}
-        {isOpen(quote) && <button className="btn-ghost" onClick={onWhatsApp}><MessageCircle size={15} /> WhatsApp</button>}
+      <div className="modal-footer doc-footer">
+        <div className="doc-footer-docs">
+          <button className="btn-secondary" onClick={onPdf}><FileText size={15} /> Download PDF</button>
+          {onSendPdf && <button className="btn-secondary" onClick={onSendPdf}><Share2 size={15} /> Send PDF</button>}
+          {isOpen(quote) && <button className="btn-ghost" onClick={onWhatsApp}><MessageCircle size={15} /> WhatsApp</button>}
+        </div>
         {isOpen(quote) && <button className="btn-primary" onClick={onConvert}><ArrowRightCircle size={15} /> Turn into a sale</button>}
       </div>
     </Modal>
