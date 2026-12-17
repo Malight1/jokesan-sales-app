@@ -738,3 +738,5 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
   .adj-arrow { color: $gray-400; font-size: 1.2rem; }
 }
 .adj-batch-note { margin: -0.25rem 0 0.75rem; }
+.stat-card .stat-value.is-small { font-size: 1.15rem; }
+.stat-card .stat-sub.is-flush { margin-top: 0; }

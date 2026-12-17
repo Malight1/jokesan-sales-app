@@ -33,6 +33,7 @@ import CustomFieldsSection from '../components/CustomFieldsSection';
 import './Sales.scss';
 import Modal from '../components/Modal';
 import SearchSelect from '../components/SearchSelect';
+import StockViews from '../components/StockViews';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const NEEDS_APPROVAL = /manager'?s? pin/i;
@@ -388,16 +389,18 @@ export default function Sales() {
     { key: 'doc_no', header: 'Invoice', value: s => invoiceNo(s),
       render: s => <DocLink onClick={() => setViewId(s.id)} label={`Open ${invoiceNo(s)}`}>{invoiceNo(s)}</DocLink> },
     { key: 'transaction_date', header: 'Date', value: s => s.transaction_date, render: s => <span className="nowrap">{prettyDate(s.transaction_date)}</span> },
-    { key: 'customer', header: 'Customer', value: s => customerName(s.customer_id) },
+    { key: 'customer', header: 'Customer', value: s => customerName(s.customer_id),
+      render: s => <span className="nowrap">{customerName(s.customer_id)}</span> },
     { key: 'paid_by', header: 'Paid by', value: s => paidByLabel(paidBy.get(s.id)),
       render: s => {
         const parts = paidBy.get(s.id);
-        if (!parts?.length) return <span className="pm-chip is-none">{NOT_PAID}</span>;
-        return <span className="pm-chips">{parts.map(p => <span key={p.name} className="pm-chip">{p.name}</span>)}</span>;
+        return parts?.length
+          ? <span className="nowrap">{parts.map(p => p.name).join(' + ')}</span>
+          : <span className="text-muted">{NOT_PAID}</span>;
       } },
-    { key: 'total_amount', header: 'Total', align: 'right', value: s => s.total_amount, render: s => fmt(s.total_amount) },
-    { key: 'amount_paid', header: 'Paid', align: 'right', value: s => s.amount_paid, render: s => fmt(s.amount_paid) },
-    { key: 'balance', header: 'Balance', align: 'right', value: s => s.balance, render: s => s.balance > 0 ? <span className="text-danger">{fmt(s.balance)}</span> : <span className="text-muted">{fmt(0)}</span> },
+    { key: 'total_amount', header: 'Total', align: 'right', value: s => s.total_amount, render: s => <strong className="tabular">{fmt(s.total_amount)}</strong> },
+    { key: 'balance', header: 'Still owed', align: 'right', value: s => s.balance,
+      render: s => s.balance > 0 && !s.voided ? <span className="text-danger tabular">{fmt(s.balance)}</span> : <span className="text-muted">Nothing</span> },
     ...(seesProfit ? [{ key: 'gross_profit', header: 'Profit', align: 'right', value: (s: SalesOrder) => s.gross_profit, render: (s: SalesOrder) => <span className={s.gross_profit < 0 ? 'text-danger' : ''}>{fmt(s.gross_profit)}</span> } as Column<SalesOrder>] : []),
     { key: 'payment_status', header: 'Status', value: s => saleStatus(s).label,
       render: s => <span className={saleStatus(s).cls}>{saleStatus(s).label}</span> },
@@ -415,12 +418,35 @@ export default function Sales() {
     { icon: <Ban size={15} />, label: 'Void sale', onClick: setVoidFor, show: s => !s.voided && isAdmin, variant: 'danger' },
   ];
 
+  // Quick views: what an owner checks first is who still owes and what's late.
+  const [view, setView] = useState('all');
+  const live = (rows ?? []).filter(x => !x.voided);
+  const owing = live.filter(x => x.balance > 0);
+  const lateOnes = owing.filter(x => saleStatus(x).label === 'Overdue');
+  const voidedN = (rows ?? []).length - live.length;
+  const VIEWS = [
+    { key: 'all', label: 'All sales', count: (rows ?? []).length },
+    { key: 'owing', label: 'Still owed', count: owing.length, tone: 'warn' as const },
+    { key: 'late', label: 'Overdue', count: lateOnes.length, tone: 'danger' as const },
+    { key: 'paid', label: 'Paid', count: live.length - owing.length },
+    ...(voidedN > 0 ? [{ key: 'void', label: 'Voided', count: voidedN }] : []),
+  ];
+  const shownRows = rows ? rows.filter(x =>
+    view === 'owing' ? !x.voided && x.balance > 0
+    : view === 'late' ? !x.voided && x.balance > 0 && saleStatus(x).label === 'Overdue'
+    : view === 'paid' ? !x.voided && x.balance <= 0
+    : view === 'void' ? !!x.voided : true) : rows;
+  const soldTotal = live.reduce((t, x) => t + Number(x.total_amount || 0), 0);
+  const owedTotal = owing.reduce((t, x) => t + Number(x.balance || 0), 0);
+
   return (
     <div className="sales-page">
       <div className="page-header">
         <div className="page-title">
           <h1>Sales Orders</h1>
-          <p>Every sale and invoice, what was paid and what is still owed.</p>
+          <p>{rows && rows.length > 0
+            ? <>{live.length.toLocaleString()} sales · {fmt(soldTotal)} sold{owedTotal > 0 ? <> · <span className="text-danger">{fmt(owedTotal)} still owed</span></> : ''}</>
+            : 'Every sale and invoice, what was paid and what is still owed.'}</p>
         </div>
         <button className="btn-primary" onClick={() => { resetForm(); setShowModal(true); }} data-tour="sales-new"><Plus size={16} /> New Sale</button>
       </div>
@@ -428,17 +454,32 @@ export default function Sales() {
       {isOffline && <OfflineBanner label="sales list" />}
       <DataTable
         columns={columns}
-        rows={rows}
+        rows={shownRows}
+        views={rows && rows.length > 0 ? <StockViews views={VIEWS} value={view} onChange={setView} label="Show sales" /> : null}
+        onRowClick={s => setViewId(s.id)}
+        rowLabel={s => `Open ${invoiceNo(s)}`}
+        mobileRow={s => (
+          <>
+            <span className="dt-m-main">
+              <strong>{customerName(s.customer_id)}</strong>
+              <small>{invoiceNo(s)} · {prettyDate(s.transaction_date)}</small>
+            </span>
+            <span className="dt-m-side">
+              <strong className="tabular">{fmt(s.total_amount)}</strong>
+              <span className={saleStatus(s).cls}>{s.balance > 0 && !s.voided && s.amount_paid > 0 ? `${fmt(s.balance)} owed` : saleStatus(s).label}</span>
+            </span>
+          </>
+        )}
         loading={loading}
         error={error}
         onRetry={refetch}
         getRowKey={s => s.id}
-        searchKeys={[s => customerName(s.customer_id), s => s.transaction_date, s => invoiceNo(s)]}
+        searchKeys={[s => customerName(s.customer_id), s => s.transaction_date, s => invoiceNo(s), s => paidByLabel(paidBy.get(s.id))]}
         searchPlaceholder="Search by customer or invoice…"
         exportName="sales"
         exportTitle="Sales Orders"
         rowActions={rowActions}
-        emptyMessage="No sales yet. Record your first sale."
+        emptyMessage={view === 'all' ? 'No sales yet. Record your first sale.' : 'No sales in this view.'}
       />
 
       {/* New Sale Modal */}
@@ -1026,9 +1067,12 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
 
   return (
     <>
-    <Modal onClose={onClose}>
+    <Modal onClose={onClose} maxWidth={680}>
         <div className="modal-header">
-          <h2>{data ? <>Sale <span className="sd-num">{data.doc_no ?? ''}</span></> : 'Sale'}</h2>
+          <h2>
+            {data ? <span className="sd-title">{data.doc_no ?? 'Sale'} <span className={saleStatus(data).cls}>{saleStatus(data).label}</span></span> : 'Sale'}
+            {data && <small className="modal-sub">{customerName(data.customer_id)} · {prettyDate(data.transaction_date)}</small>}
+          </h2>
           <button className="close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="modal-body">
@@ -1036,9 +1080,8 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
           {error && <ErrorState message={error} />}
           {data && (
             <>
-              <div className="view-meta">
-                <div><span>Date</span><strong>{prettyDate(data.transaction_date)}</strong></div>
-                <div><span>Customer</span><strong>{customerName(data.customer_id)}</strong></div>
+              {(data.due_date || seesProfit) && (
+              <div className="view-meta sd-meta">
                 {data.due_date && (
                   <div>
                     <span>Due</span>
@@ -1059,9 +1102,15 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
                     )}
                   </div>
                 )}
-                {seesProfit && <div><span>Cost of goods</span><strong>{fmt(data.cogs)}</strong></div>}
-                {seesProfit && <div><span>Gross profit</span><strong className={data.gross_profit < 0 ? 'text-danger' : ''}>{fmt(data.gross_profit)}</strong></div>}
+                {seesProfit && (
+                  <div>
+                    <span>Profit</span>
+                    <strong className={data.gross_profit < 0 ? 'text-danger' : 'text-success'}>{fmt(data.gross_profit)}</strong>
+                    <small className="text-muted">on {fmt(data.cogs)} cost</small>
+                  </div>
+                )}
               </div>
+              )}
               <table className="view-table">
                 <thead><tr><th>Product</th><th className="r">Qty</th><th className="r">Price</th><th className="r">Amount</th></tr></thead>
                 <tbody>
@@ -1147,7 +1196,7 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
                 <>
                   <CustomFieldsSection defs={fieldDefs} values={customFieldValues}
                     onChange={v => { setCustomFieldValues(v); setCustomFieldsDirty(true); }} />
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+                  <div className="sd-fields-save">
                     <button type="button" className="btn-secondary btn-sm" disabled={!customFieldsDirty || saveFieldsMut.pending}
                             onClick={saveCustomFields}>
                       {saveFieldsMut.pending ? 'Saving…' : 'Save custom fields'}
@@ -1160,9 +1209,11 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
         </div>
         {actions && data && (
           <div className="modal-footer sd-footer">
-            <button type="button" className="btn-secondary" onClick={actions.onPdf}><FileText size={15} /> Invoice PDF</button>
-            {actions.onSendPdf && <button type="button" className="btn-secondary" onClick={actions.onSendPdf}><Share2 size={15} /> Send PDF</button>}
-            <button type="button" className="btn-ghost" onClick={actions.onWhatsApp}><MessageCircle size={15} /> WhatsApp</button>
+            <div className="sd-docs">
+              <button type="button" className="btn-secondary" onClick={actions.onPdf}><FileText size={15} /> Invoice PDF</button>
+              {actions.onSendPdf && <button type="button" className="btn-secondary" onClick={actions.onSendPdf}><Share2 size={15} /> Send PDF</button>}
+              <button type="button" className="btn-ghost" onClick={actions.onWhatsApp} aria-label="Send on WhatsApp"><MessageCircle size={15} /> WhatsApp</button>
+            </div>
             {actions.onPay && <button type="button" className="btn-primary" onClick={actions.onPay}><Wallet size={15} /> Record payment</button>}
           </div>
         )}

@@ -23,6 +23,7 @@ import OpeningDebtModal from '../components/OpeningDebtModal';
 import { PlanNote } from '../components/PlanLock';
 import { dueText } from '../lib/debts';
 import '../styles/accounts.scss';
+import StockViews from '../components/StockViews';
 
 const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const fmtDate = (d: string | null | undefined) =>
@@ -146,6 +147,28 @@ export default function Customers() {
     }
   };
 
+  const anyTyped = (rows ?? []).some(c => !!c.customer_type_id);
+  // Quick views: who owes you, and good customers who have gone quiet.
+  const [view, setView] = useState('all');
+  const QUIET_DAYS = 60;
+  const isQuiet = (c: Customer) => {
+    const last = accounts.get(c.id)?.last;
+    return !!last && (Date.now() - new Date(last).getTime()) / 86400000 > QUIET_DAYS;
+  };
+  const owesN = (rows ?? []).filter(c => (accounts.get(c.id)?.owed ?? 0) > 0).length;
+  const quietN = (rows ?? []).filter(isQuiet).length;
+  const creditN = (rows ?? []).filter(c => (c.credit_balance ?? 0) > 0).length;
+  const VIEWS = [
+    { key: 'all', label: 'All customers', count: (rows ?? []).length },
+    { key: 'owe', label: 'Owe you', count: owesN, tone: 'danger' as const },
+    ...(creditN > 0 ? [{ key: 'credit', label: 'Have store credit', count: creditN }] : []),
+    { key: 'quiet', label: `No visit in ${QUIET_DAYS} days`, count: quietN, tone: 'warn' as const },
+  ];
+  const shownRows = rows ? rows.filter(c =>
+    view === 'owe' ? (accounts.get(c.id)?.owed ?? 0) > 0
+    : view === 'credit' ? (c.credit_balance ?? 0) > 0
+    : view === 'quiet' ? isQuiet(c) : true) : rows;
+
   const columns: Column<Customer>[] = [
     { key: 'name', header: 'Customer', value: c => customerTitle(c),
       render: c => {
@@ -159,8 +182,9 @@ export default function Customers() {
       } },
     { key: 'phone', header: 'Phone', value: c => c.phone ?? '',
       render: c => c.phone ? <a className="acct-tel" href={`tel:${c.phone.replace(/\s+/g, '')}`}>{c.phone}</a> : <span className="acct-muted">None</span> },
-    { key: 'type', header: 'Type', value: c => typeName(c.customer_type_id),
-      render: c => typeName(c.customer_type_id) ? <span className="badge-gray">{typeName(c.customer_type_id)}</span> : <span className="acct-muted">None</span> },
+    // Only worth a column when the shop actually sorts customers into types.
+    ...(anyTyped ? [{ key: 'type', header: 'Type', value: (c: Customer) => typeName(c.customer_type_id),
+      render: (c: Customer) => typeName(c.customer_type_id) ? <span className="badge-gray">{typeName(c.customer_type_id)}</span> : <span className="acct-muted">None</span> } as Column<Customer>] : []),
     { key: 'owed', header: 'Owes you', align: 'right', value: c => accounts.get(c.id)?.owed ?? 0,
       render: c => {
         const owed = accounts.get(c.id)?.owed ?? 0;
@@ -168,14 +192,14 @@ export default function Customers() {
         return (
           <span className="acct-balance-cell">
             <span className="acct-owed">{fmt(owed)}</span>
-            <button type="button" className="acct-cell-btn" onClick={() => setViewing(c)}>Collect</button>
+            <button type="button" className="acct-cell-btn" onClick={e => { e.stopPropagation(); setViewing(c); }}>Collect</button>
           </span>
         );
       } },
-    { key: 'credit_balance', header: 'Store credit', align: 'right', value: c => c.credit_balance ?? 0,
-      render: c => (c.credit_balance ?? 0) > 0
+    ...(creditHeld > 0 ? [{ key: 'credit_balance', header: 'Store credit', align: 'right', value: (c: Customer) => c.credit_balance ?? 0,
+      render: (c: Customer) => (c.credit_balance ?? 0) > 0
         ? <span className="acct-credit">{fmt(c.credit_balance ?? 0)}</span>
-        : <span className="acct-muted">None</span> },
+        : <span className="acct-muted">None</span> } as Column<Customer>] : []),
     { key: 'last', header: 'Last bought', value: c => accounts.get(c.id)?.last ?? '',
       render: c => accounts.get(c.id)?.last ? fmtDate(accounts.get(c.id)?.last) : <span className="acct-muted">Never</span> },
   ];
@@ -203,7 +227,7 @@ export default function Customers() {
         <div className="stat-cards">
           <div className="stat-card">
             <div className="stat-label">Customers owe you</div>
-            <div className="stat-value" style={{ color: totalOwed > 0 ? '#dc2626' : undefined }}>{fmt(totalOwed)}</div>
+            <div className={`stat-value${totalOwed > 0 ? ' text-danger' : ''}`}>{fmt(totalOwed)}</div>
             <div className="stat-sub">{owingCount > 0 ? `${owingCount} ${owingCount === 1 ? 'customer has' : 'customers have'} unpaid invoices` : 'Nobody owes you right now'}</div>
           </div>
           <div className="stat-card">
@@ -215,11 +239,11 @@ export default function Customers() {
             <div className="stat-label">Where customers pay you</div>
             {hasBank(tenant?.bank_details) ? (
               <>
-                <div className="stat-value" style={{ fontSize: '1.15rem' }}>{tenant?.bank_details?.account_number}</div>
+                <div className="stat-value is-small tabular">{tenant?.bank_details?.account_number}</div>
                 <div className="stat-sub">{[tenant?.bank_details?.bank_name, tenant?.bank_details?.account_name].filter(Boolean).join(' · ')}</div>
               </>
             ) : (
-              <div className="stat-sub" style={{ marginTop: 0 }}>
+              <div className="stat-sub is-flush">
                 No bank account yet. <Link to="/settings">Add it in Settings</Link> so every reminder tells customers where to pay.
               </div>
             )}
@@ -231,7 +255,25 @@ export default function Customers() {
       <div data-tour="cust-list">
       <DataTable
         columns={columns}
-        rows={rows}
+        rows={shownRows}
+        views={rows && rows.length > 0 ? <StockViews views={VIEWS} value={view} onChange={setView} label="Show customers" /> : null}
+        onRowClick={setViewing}
+        rowLabel={c => `Open ${customerTitle(c)}`}
+        mobileRow={c => {
+          const owed = accounts.get(c.id)?.owed ?? 0;
+          const last = accounts.get(c.id)?.last;
+          return (
+            <>
+              <span className="dt-m-main">
+                <strong>{customerTitle(c)}</strong>
+                <small>{[c.phone, last ? `Last bought ${fmtDate(last)}` : 'Not bought yet'].filter(Boolean).join(' · ')}</small>
+              </span>
+              <span className="dt-m-side">
+                {owed > 0 ? <><strong className="text-danger tabular">{fmt(owed)}</strong><small>owes you</small></> : <small>Owes nothing</small>}
+              </span>
+            </>
+          );
+        }}
         loading={loading}
         error={error}
         onRetry={refetch}
@@ -241,7 +283,8 @@ export default function Customers() {
         exportName="customers"
         exportTitle="Customers"
         rowActions={rowActions}
-        emptyMessage="No customers yet. Add the people you sell to on credit, so you can see who owes you and remind them in one tap."
+        emptyMessage={view !== 'all' ? 'No customers in this view.'
+          : 'No customers yet. Add the people you sell to on credit, so you can see who owes you and remind them in one tap.'}
       />
       </div>
 
