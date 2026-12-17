@@ -22,7 +22,7 @@ export default function DeadStockList({ d }: { d: DashboardSummary }) {
       {items.length === 0 ? (
         <div className="rt-empty is-good">
           <CheckCircle2 size={26} aria-hidden="true" />
-          <p>Nothing sitting still — everything in stock has sold recently.</p>
+          <p>Nothing sitting still. Everything in stock has sold recently.</p>
         </div>
       ) : (
         <ul className="rt-list">

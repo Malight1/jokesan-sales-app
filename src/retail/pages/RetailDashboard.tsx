@@ -13,12 +13,14 @@ import '../RetailDashboard.scss';
 // shelf and what's dead there. Order follows plan §1.1's four questions:
 // takings -> running out -> dead stock -> who owes me, with stock value
 // standing beside the debt figure since both are "money not in hand yet."
-export default function RetailDashboard({ d, onReminded }: {
-  d: DashboardSummary; onReminded: () => void;
+export default function RetailDashboard({ d, onReminded, brief }: {
+  d: DashboardSummary; onReminded: () => void; brief?: React.ReactNode;
 }) {
   return (
     <div className="rt">
       <TakingsHero d={d} />
+      {/* Today's money first; the week's to-do list right under it. */}
+      {brief}
 
       <div className="rt-row">
         <StockValueCard d={d} />

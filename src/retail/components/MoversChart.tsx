@@ -36,13 +36,13 @@ export default function MoversChart({ d }: { d: DashboardSummary }) {
           <ResponsiveContainer width="100%" height={Math.max(160, items.length * 34)}>
             <BarChart data={items} layout="vertical" margin={{ top: 4, right: 24, left: 4, bottom: 4 }}>
               <XAxis type="number" hide />
-              <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 12, fill: '#92a1c2' }} axisLine={false} tickLine={false} />
+              <YAxis type="category" dataKey="name" width={170} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
               <Tooltip
                 cursor={{ fill: 'rgba(255,255,255,0.06)' }}
-                contentStyle={{ background: '#182642', border: '1px solid rgba(255,255,255,0.16)', borderRadius: 8, color: '#eef2fa' }}
+                contentStyle={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 8, color: '#0f172a' }}
                 formatter={(v: any) => [`${count(v)} sold`, '']}
               />
-              <Bar dataKey="qty_sold" radius={[0, 6, 6, 0]} isAnimationActive={false} fill="#22d3ee" />
+              <Bar dataKey="qty_sold" radius={[0, 6, 6, 0]} isAnimationActive={false} fill="#2563eb" />
             </BarChart>
           </ResponsiveContainer>
         </div>

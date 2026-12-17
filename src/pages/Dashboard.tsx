@@ -726,8 +726,8 @@ export function OwnerDashboard({ d, onReminded, expiry }: {
 }
 
 // Picks the view for the role the SERVER says this person has.
-export function DashboardView({ d, onRefresh, expiry }: {
-  d: DashboardSummary; onRefresh: () => void; expiry?: ExpiryOverview | null;
+export function DashboardView({ d, onRefresh, expiry, brief }: {
+  d: DashboardSummary; onRefresh: () => void; expiry?: ExpiryOverview | null; brief?: React.ReactNode;
 }) {
   if (d.role === 'sales') return <CashierDashboard d={d} />;
   if (d.role === 'inventory') return <InventoryDashboard d={d} expiry={expiry} />;
@@ -735,8 +735,8 @@ export function DashboardView({ d, onRefresh, expiry }: {
   // rather than a rearranged OwnerDashboard — see plan §1.2. Sales and
   // inventory keep their existing screens either way: a cashier's till and
   // a storekeeper's stock board don't change shape by business type.
-  if (d.business_type === 'retail') return <RetailDashboard d={d} onReminded={onRefresh} />;
-  return <OwnerDashboard d={d} onReminded={onRefresh} expiry={expiry} />;
+  if (d.business_type === 'retail') return <RetailDashboard d={d} onReminded={onRefresh} brief={brief} />;
+  return <>{brief}<OwnerDashboard d={d} onReminded={onRefresh} expiry={expiry} /></>;
 }
 
 export default function Dashboard() {
@@ -768,8 +768,8 @@ export default function Dashboard() {
         </div>
       )}
       {data.role === 'admin' && <SetupChecklist />}
-      {(data.role === 'admin' || data.role === 'accounts') && (hasFeature(tenant, 'weekly_brief') ? <MondayBrief /> : <BriefTeaser />)}
-      <DashboardView d={data} onRefresh={refetch} expiry={expiryQ.data} />
+      <DashboardView d={data} onRefresh={refetch} expiry={expiryQ.data}
+        brief={(data.role === 'admin' || data.role === 'accounts') ? (hasFeature(tenant, 'weekly_brief') ? <MondayBrief /> : <BriefTeaser />) : null} />
       {data.role === 'admin' && <TillWatchPanel />}
     </>
   );

@@ -63,16 +63,16 @@ export default function TakingsHero({ d }: { d: DashboardSummary }) {
           >
             <ResponsiveContainer width="100%" height={160}>
               <BarChart data={week} margin={{ top: 20, right: 4, left: 4, bottom: 0 }}>
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#92a1c2' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <YAxis hide />
                 <Tooltip
                   cursor={{ fill: 'rgba(255,255,255,0.06)' }}
-                  contentStyle={{ background: '#182642', border: '1px solid rgba(255,255,255,0.16)', borderRadius: 8, color: '#eef2fa' }}
+                  contentStyle={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 8, color: '#0f172a' }}
                   formatter={(v: any) => naira(v)}
                   labelFormatter={(_: any, p: any) => p?.[0]?.payload?.long ?? ''}
                 />
                 <Bar dataKey="total" radius={[6, 6, 0, 0]} isAnimationActive={false}>
-                  {week.map(w => <Cell key={w.key} fill={w.today ? '#22d3ee' : '#33415f'} />)}
+                  {week.map(w => <Cell key={w.key} fill={w.today ? '#2563eb' : '#cbd5e1'} />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

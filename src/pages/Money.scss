@@ -128,6 +128,16 @@ $ok-text: #15803d;
     .money-total { padding: 1rem; }
     .money-total-value { font-size: $font-size-2xl; }
     .money-routing-row { grid-template-columns: 1fr; gap: 0.25rem; }
+    // Accounts as one tight list: name and type left, balance right.
+    .money-accounts { grid-template-columns: 1fr; gap: 0.4rem; }
+    .money-acct {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+      column-gap: 0.75rem; row-gap: 0.1rem; min-height: 0; padding: 0.7rem 0.9rem;
+      .money-acct-top { grid-column: 1; grid-row: 1; }
+      .money-acct-bal { grid-column: 2; grid-row: 1 / span 2; font-size: $font-size-lg; }
+      .money-acct-sub { grid-column: 1; grid-row: 2; padding-left: 2.25rem; }
+    }
+    .dt-empty, .empty-state { padding-top: 1.25rem; padding-bottom: 1.25rem; }
   }
 
 }

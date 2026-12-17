@@ -1,39 +1,37 @@
 @use '../styles/variables' as v;
 
 // ============================================================
-// Retail Mode — a dark, till-first dashboard, deliberately different
-// from the light, month-first manufacturing one (Dashboard.scss). The
-// brand's locked blue and light surfaces are lifted here by explicit
-// decision (see plan §2); Plus Jakarta Sans and tabular figures for
-// money/quantity columns are the only things carried over unchanged.
+// Retail Mode: a till-first dashboard. It used to be a dark panel in
+// cyan; the owner wants white pages and the brand blue everywhere, so the
+// tokens below now match the rest of the app.
 //
 // Fully self-contained: its own tokens, its own "rt-" namespace, no
 // reuse of .db-* components. Only v.$font-family, v.$radius* and the
 // neutral spacing scale are borrowed from the shared tokens file.
 // ============================================================
 
-$rt-bg:             v.$sidebar-bg;   // the same dark surface .db-till already uses
-$rt-surface:         #101c33;        // panels: one step up from the page ground
-$rt-surface-raised:  #182642;        // hovered / nested surfaces
-$rt-border:          rgba(255, 255, 255, 0.08);
-$rt-border-strong:   rgba(255, 255, 255, 0.16);
+$rt-bg:             transparent;     // sits on the app's own white page
+$rt-surface:         #ffffff;        // panels: white cards like every other page
+$rt-surface-raised:  v.$gray-50;     // hovered / nested surfaces
+$rt-border:          v.$gray-200;
+$rt-border-strong:   v.$gray-300;
 
-$rt-text:            #eef2fa;
-$rt-text-dim:        #92a1c2;
-$rt-text-faint:      #5c6a8a;
+$rt-text:            v.$gray-900;
+$rt-text-dim:        v.$gray-500;
+$rt-text-faint:      v.$gray-400;
 
 // The retail accent: cyan, not blue — a different product mode should
 // read differently at a glance, not just swap a label.
-$rt-accent:          #22d3ee;
-$rt-accent-dark:     #0e94ac;
-$rt-accent-wash:     rgba(34, 211, 238, 0.14);
+$rt-accent:          v.$primary;
+$rt-accent-dark:     v.$primary-darker;
+$rt-accent-wash:     rgba(37, 99, 235, 0.08);
 
-$rt-ok:              #4ade80;
-$rt-warn:            #fbbf24;
-$rt-bad:             #f87171;
-$rt-ok-wash:         rgba(74, 222, 128, 0.14);
-$rt-warn-wash:       rgba(251, 191, 36, 0.14);
-$rt-bad-wash:        rgba(248, 113, 113, 0.14);
+$rt-ok:              #15803d;
+$rt-warn:            #b45309;
+$rt-bad:             #dc2626;
+$rt-ok-wash:         #f0fdf4;
+$rt-warn-wash:       #fffbeb;
+$rt-bad-wash:        #fef2f2;
 
 @mixin rt-card {
   border: 1px solid $rt-border;
@@ -45,13 +43,10 @@ $rt-bad-wash:        rgba(248, 113, 113, 0.14);
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  padding: 1.5rem;
-  border-radius: v.$radius-lg;
   background: $rt-bg;
   color: $rt-text;
   font-family: v.$font-family;
 
-  @media (max-width: 640px) { padding: 1rem; }
 }
 
 .rt-num,
@@ -81,14 +76,14 @@ $rt-bad-wash:        rgba(248, 113, 113, 0.14);
 
   &.rt-btn-accent {
     background: $rt-accent;
-    color: #04222b;
-    &:hover:not(:disabled) { background: #4de0f5; }
+    color: #ffffff;
+    &:hover:not(:disabled) { background: v.$primary-dark; }
   }
   &.rt-btn-ghost {
     background: transparent;
     color: $rt-text;
     border-color: $rt-border-strong;
-    &:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+    &:hover:not(:disabled) { background: v.$gray-50; }
   }
   &.rt-btn-sm { min-height: 32px; padding: 0 0.7rem; font-size: v.$font-size-xs; }
   &:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -238,6 +233,8 @@ $rt-bad-wash:        rgba(248, 113, 113, 0.14);
   &.is-good svg { color: $rt-ok; opacity: 0.7; }
 }
 .rt-empty-action { display: inline-block; margin-top: 0.1rem; }
+// All clear: one quiet line, not a big empty box.
+.rt-empty.is-good { flex-direction: row; justify-content: flex-start; padding: 0.6rem 0 0; text-align: left; }
 
 // ---------- chips (status pills, dark-safe) ----------
 .rt-chip {
@@ -287,7 +284,7 @@ $rt-bad-wash:        rgba(248, 113, 113, 0.14);
       position: absolute;
       inset: 0;
       transform: translateX(-100%);
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
+      background: linear-gradient(90deg, transparent, rgba(15, 23, 42, 0.05), transparent);
       animation: rt-shimmer 1.4s ease-in-out infinite;
     }
   }
