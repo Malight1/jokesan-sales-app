@@ -83,8 +83,8 @@ export default function Expenses() {
   // an expense that already has VAT on it.
   const showVat = !!tenant?.vat_enabled || Number(form.vat_amount) > 0;
   const monthLabel = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-  const typeName = (id: string | null) => expTypes?.find(t => t.id === id)?.name ?? '—';
-  const payName = (id: string | null) => payTypes?.find(t => t.id === id)?.name ?? '—';
+  const typeName = (id: string | null) => expTypes?.find(t => t.id === id)?.name ?? 'Not set';
+  const payName = (id: string | null) => payTypes?.find(t => t.id === id)?.name ?? 'Not set';
 
   const openCreate = () => { setEditRow(null); setForm(blankForm()); setRepeat(''); setShowModal(true); };
   useOpenFromUrl('new-expense', openCreate);
@@ -257,7 +257,7 @@ export default function Expenses() {
       />
 
       {showModal && (
-        <Modal onClose={() => setShowModal(false)}>
+        <Modal onClose={() => setShowModal(false)} page="form" maxWidth={880}>
             <div className="modal-header">
               <h2>{editRow ? 'Edit Expense' : 'Log Expense'}</h2>
               <button className="close-btn" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button>
@@ -273,7 +273,7 @@ export default function Expenses() {
                   <div className="form-group">
                     <label>Type</label>
                     <select value={form.expense_type_id} onChange={e => setForm(f => ({ ...f, expense_type_id: e.target.value }))}>
-                      <option value="">— select —</option>
+                      <option value="">Select</option>
                       {expTypes?.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                     </select>
                   </div>
@@ -284,7 +284,7 @@ export default function Expenses() {
                   <div className="form-group">
                     <label>Payment Method</label>
                     <select value={form.payment_type_id} onChange={e => setForm(f => ({ ...f, payment_type_id: e.target.value }))}>
-                      <option value="">— select —</option>
+                      <option value="">Select</option>
                       {payTypes?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   </div>

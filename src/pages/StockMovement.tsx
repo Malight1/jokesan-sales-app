@@ -6,7 +6,7 @@ import DataTable, { Column } from '../components/DataTable';
 import StockViews from '../components/StockViews';
 import { useBranches } from '../lib/useBranches';
 import { useAuth } from '../lib/AuthContext';
-import { isRetail, label } from '../retail';
+import { isRetail } from '../retail';
 import { pluralUnit } from '../lib/units';
 
 // What happened, in words a shop owner uses. Production is "made" when
@@ -59,7 +59,7 @@ export default function StockMovement() {
       render: m => (
         <span className="item-cell">
           <strong>{productName(m)}</strong>
-          <small>{m.product_kind === 'material' ? 'Raw material' : label(retail, 'Finished good', 'Product')}</small>
+          {!retail && <small>{m.product_kind === 'material' ? 'Raw material' : 'Finished good'}</small>}
         </span>
       ) },
     { key: 'movement_type', header: 'What happened', value: m => what(m),
@@ -112,7 +112,6 @@ export default function StockMovement() {
         emptyMessage={view === 'all'
           ? 'No stock changes yet. They appear as you record purchases, production, sales, transfers and adjustments.'
           : 'No changes of this kind yet.'}
-        pageSize={20}
       />
     </div>
   );

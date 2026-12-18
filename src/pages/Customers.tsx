@@ -5,6 +5,7 @@ import {
   customers as customersApi, sales as salesApi, lookups, pricing, customFieldDefs, payments as paymentsApi, debts,
   Customer, PriceList, CustomFieldDef, SaleBalance, Lookup, IntegrationStatus,
 } from '../lib/api';
+import { useOpenFromUrl } from '../lib/useOpenFromUrl';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
 import { useAuth } from '../lib/AuthContext';
@@ -83,6 +84,7 @@ export default function Customers() {
   const creditHeld = (rows ?? []).reduce((s, c) => s + (c.credit_balance ?? 0), 0);
 
   const openCreate = () => { setEditRow(null); setForm(emptyForm); setShowModal(true); };
+  useOpenFromUrl('new-customer', openCreate);
   const openEdit = (c: Customer) => {
     setEditRow(c);
     setForm({
@@ -299,7 +301,7 @@ export default function Customers() {
       )}
 
       {showModal && (
-        <Modal onClose={() => setShowModal(false)}>
+        <Modal onClose={() => setShowModal(false)} page="form" maxWidth={880}>
             <div className="modal-header">
               <h2>{editRow ? 'Edit Customer' : 'Add Customer'}</h2>
               <button className="close-btn" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button>
@@ -456,7 +458,7 @@ function CustomerAccountModal({ customer, account, onClose, onEdit, onPaid }: {
 
   return (
     <>
-      <Modal onClose={onClose} maxWidth={640}>
+      <Modal onClose={onClose} page="view">
         <div className="modal-header acct-modal-head">
           <div>
             <h2>{name}</h2>

@@ -3,7 +3,7 @@
 
 .sales-page {
   .text-danger { color: $danger; font-weight: 600; }
-  .text-muted { color: $gray-400; }
+  .text-muted { color: $gray-500; }
   .nowrap { white-space: nowrap; }
   .sd-num { color: $gray-500; font-variant-numeric: tabular-nums; }
   .r { text-align: right; }
@@ -15,9 +15,6 @@
   .text-success { color: $success; }
   .sd-fields-save { display: flex; justify-content: flex-end; margin-top: 0.5rem; }
 
-  .badge-success { @include badge($success-light, $success); }
-  .badge-warning { @include badge($warning-light, $warning); }
-  .badge-danger  { @include badge($danger-light, $danger); }
 
   .section-title {
     font-size: $font-size-sm;
@@ -60,9 +57,6 @@
       strong { font-size: $font-size-sm; color: $gray-800; }
     }
 
-    .badge-success { @include badge($success-light, $success); }
-    .badge-warning { @include badge($warning-light, $warning); }
-    .badge-danger  { @include badge($danger-light, $danger); }
   }
 
   .view-table {

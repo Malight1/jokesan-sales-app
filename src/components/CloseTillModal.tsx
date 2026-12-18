@@ -53,7 +53,7 @@ export default function CloseTillModal({ onClose, onDone }: { onClose: () => voi
     const z = { ...result, expected: result.expected as unknown as Record<string, number | undefined> };
     return (
       <Modal onClose={finish} maxWidth={400}>
-        <div className="modal-header"><h2>Till closed — {result.doc_no}</h2></div>
+        <div className="modal-header"><h2>Till closed, {result.doc_no}</h2></div>
         <div className="modal-body">
           <div className="till-close-figures">
             <div><span>Expected cash</span><strong>{fmt(result.expected.cash)}</strong></div>

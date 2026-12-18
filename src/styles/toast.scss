@@ -14,6 +14,12 @@
   pointer-events: none;
 }
 
+// At the till the top right corner holds Hold, Clear and the quantities, so
+// messages sit over the middle of the top bar instead.
+@media (min-width: 901px) {
+  body:has(.pos-page) .toast-stack { right: auto; left: 50%; transform: translateX(-50%); top: 0.5rem; }
+}
+
 .toast {
   pointer-events: auto;
   display: flex;
@@ -23,7 +29,7 @@
   border-radius: $border-radius;
   background: $white;
   box-shadow: $shadow-lg;
-  border-left: 4px solid $gray-300;
+  border: 1px solid $gray-200;
   font-size: $font-size-sm;
   animation: toast-in 0.22s ease;
 
@@ -35,9 +41,9 @@
     &:hover { color: $gray-700; background: $gray-100; }
   }
 
-  &-success { border-left-color: $success; .toast-icon { color: $success; } }
-  &-error   { border-left-color: $danger;  .toast-icon { color: $danger; } }
-  &-info    { border-left-color: $primary; .toast-icon { color: $primary; } }
+  &-success { .toast-icon { color: $success; } }
+  &-error   {  .toast-icon { color: $danger; } }
+  &-info    { .toast-icon { color: $primary; } }
 }
 
 @keyframes toast-in {

@@ -180,7 +180,7 @@ export default function MatchPayment() {
           )}
         </div>
 
-        <textarea
+        <textarea aria-label="Bank alert text"
           value={text}
           onChange={e => setText(e.target.value)}
           onPaste={handlePaste}

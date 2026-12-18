@@ -15,7 +15,7 @@ export default function PublicGate() {
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <Loader2 className="spin" size={28} color="#2563eb" />
       </div>
     );

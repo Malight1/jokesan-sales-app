@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { incomingPayments, IncomingPayment } from '../lib/api';
+import { Link } from 'react-router-dom';
+import { Landmark } from 'lucide-react';
+import { incomingPayments, IncomingPayment, payments } from '../lib/api';
+import { useAuth } from '../lib/AuthContext';
 import { useQuery } from '../lib/hooks';
 import DataTable, { Column } from '../components/DataTable';
 import StockViews from '../components/StockViews';
@@ -16,6 +19,10 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'nume
 // cancelled before it arrived.
 export default function MoneyReceived() {
   const { data: rows, loading, error, refetch } = useQuery<IncomingPayment[]>(() => incomingPayments.list(), [], { cacheKey: 'money-received' });
+  const { profile } = useAuth();
+  const statusQ = useQuery(() => payments.integrationStatus().catch(() => null), []);
+  const connected = !!statusQ.data?.connected;
+  const canSetUp = profile?.role === 'admin';
   const [provider, setProvider] = useState('');
   const [view, setView] = useState('all');
 
@@ -94,7 +101,7 @@ export default function MoneyReceived() {
               {r.match_status === 'unmatched' ? <span className="badge-warning">Needs attention</span> : <small>{r.sales_orders?.doc_no ?? 'Matched'}</small>}</span>
           </>
         )}
-        toolbarExtra={
+        toolbarExtra={(rows ?? []).length > 0 &&
           <select className="input-sm" value={provider} onChange={e => setProvider(e.target.value)} aria-label="Show payments through">
             <option value="">All providers</option>
             <option value="monnify">Moniepoint</option>
@@ -102,7 +109,12 @@ export default function MoneyReceived() {
             <option value="opay">OPay</option>
           </select>
         }
-        emptyMessage="No confirmed payments yet. Connect Moniepoint, Paystack or OPay under Settings → Payments, then use Pay link on invoices or Pay by transfer at the till."
+        emptyMessage={(rows ?? []).length > 0 ? 'No payments match what you picked.'
+          : connected ? 'No payments yet. Transfers at the till and paid pay links will show here by themselves.'
+          : canSetUp ? 'Connect Moniepoint, Paystack or OPay, and every transfer they confirm shows here by itself.'
+          : 'No payments yet. Once the owner connects Moniepoint, Paystack or OPay, confirmed transfers show here.'}
+        emptyAction={(rows ?? []).length === 0 && statusQ.data && !connected && canSetUp
+          ? <Link className="btn-primary" to="/settings?tab=payments"><Landmark size={16} aria-hidden="true" /> Set up payments</Link> : undefined}
       />
     </div>
   );

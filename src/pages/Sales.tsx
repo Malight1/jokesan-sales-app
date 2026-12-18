@@ -13,6 +13,7 @@ import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
 import { useOpenFromUrl } from '../lib/useOpenFromUrl';
 import { useAuth } from '../lib/AuthContext';
+import { isRetail, label } from '../retail';
 import { hasFeature } from '../lib/features';
 import { resolvePriceLocal, PriceContext } from '../lib/pricing';
 import { generateInvoicePdf, generateCreditNotePdf, prettyDate } from '../lib/invoice';
@@ -39,8 +40,8 @@ const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0)
 const NEEDS_APPROVAL = /manager'?s? pin/i;
 const CONDITIONS: { id: ReturnCondition; label: string; hint: string }[] = [
   { id: 'resellable', label: 'Resellable', hint: 'Goes back on the shelf' },
-  { id: 'damaged', label: 'Damaged', hint: 'Written off — cost stays a loss' },
-  { id: 'expired', label: 'Expired', hint: 'Written off — cost stays a loss' },
+  { id: 'damaged', label: 'Damaged', hint: 'Written off, cost stays a loss' },
+  { id: 'expired', label: 'Expired', hint: 'Written off, cost stays a loss' },
 ];
 
 // Read the status off the money itself, so the label can never disagree
@@ -128,9 +129,9 @@ export default function Sales() {
   };
   const customerName = (id: string | null) => {
     const c = customers?.find(x => x.id === id);
-    return c ? `${c.first_name ?? ''} ${c.last_name ?? ''}`.trim() || c.company_store || 'Walk-in' : '—';
+    return c ? `${c.first_name ?? ''} ${c.last_name ?? ''}`.trim() || c.company_store || 'Walk-in' : 'Not set';
   };
-  const productName = (id: string) => goods?.find(g => g.id === id)?.name ?? '—';
+  const productName = (id: string) => goods?.find(g => g.id === id)?.name ?? 'Not set';
   const productStock = (id: string) => branchStock.get(id) ?? 0;
 
   const priceCtx: PriceContext = useMemo(() => ({
@@ -193,7 +194,7 @@ export default function Sales() {
 
   const submitSale = async (approval?: { userId: string; pin: string }) => {
     if (walkInDebt) { toast.error('Pick the customer who will owe the balance, or take the full amount.'); return; }
-    if (!canSubmit) { toast.error('Check items — product, quantity, and available stock.'); return; }
+    if (!canSubmit) { toast.error('Check the items: product, quantity, and available stock.'); return; }
     if (approval) { setApproving(true); setApprovalError(null); }
     const res = await createMut.mutate({
       customerId: form.customerId || null,
@@ -210,7 +211,7 @@ export default function Sales() {
     });
     if (approval) setApproving(false);
     if (res) {
-      toast.success('Sale recorded — stock deducted, COGS calculated.');
+      toast.success('Sale recorded, stock has been updated.');
       setShowModal(false);
       resetForm();
       refetch();
@@ -240,9 +241,9 @@ export default function Sales() {
     const queueIt = () => {
       enqueuePayment(
         { saleId: payFor.id, amount: Number(payAmount), paymentTypeId: payType || null, reference: payRef.trim() || undefined },
-        `Payment ${fmt(Number(payAmount))} — ${customerName(payFor.customer_id)} (${invoiceNo(payFor)})`,
+        `Payment ${fmt(Number(payAmount))} from ${customerName(payFor.customer_id)} (${invoiceNo(payFor)})`,
       );
-      toast.info('Offline — payment saved on this device and will sync automatically.');
+      toast.info('You are offline. Payment saved on this device and will sync automatically.');
       setPayFor(null);
     };
     if (!navigator.onLine) { queueIt(); return; }
@@ -363,7 +364,7 @@ export default function Sales() {
         bank: tenant?.bank_details, payUrl: res.url, payUntil: res.expiresAt, friendly: false,
       });
       window.open(whatsappLink(cust?.phone, message), '_blank');
-      toast.success('Payment link created — the sale updates automatically once it\'s paid.');
+      toast.success('Payment link created. The sale updates automatically once it\'s paid.');
     } catch (e: any) {
       toast.error(e.message ?? 'Could not create a payment link.');
     } finally {
@@ -375,7 +376,7 @@ export default function Sales() {
     if (!voidFor) return;
     const res = await voidMut.mutate(voidFor.id);
     if (res !== null) {
-      toast.success('Sale voided — stock restored.');
+      toast.success('Sale voided, stock restored.');
       setVoidFor(null);
       refetch();
       refetchGoods();
@@ -443,7 +444,7 @@ export default function Sales() {
     <div className="sales-page">
       <div className="page-header">
         <div className="page-title">
-          <h1>Sales Orders</h1>
+          <h1>{label(isRetail(tenant), 'Sales Orders', 'Sales')}</h1>
           <p>{rows && rows.length > 0
             ? <>{live.length.toLocaleString()} sales · {fmt(soldTotal)} sold{owedTotal > 0 ? <> · <span className="text-danger">{fmt(owedTotal)} still owed</span></> : ''}</>
             : 'Every sale and invoice, what was paid and what is still owed.'}</p>
@@ -484,7 +485,7 @@ export default function Sales() {
 
       {/* New Sale Modal */}
       {showModal && (
-        <Modal onClose={() => setShowModal(false)}>
+        <Modal onClose={() => setShowModal(false)} page="form">
             <div className="modal-header">
               <h2>New Sale</h2>
               <button className="close-btn" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button>
@@ -782,7 +783,7 @@ export function ReturnModal({ sale, customerName, productName, companyName, invo
       paymentTypeId: method === 'cash' ? (payType || null) : null,
     });
     if (!returnId) { toast.error(createMut.error ?? 'Could not record the return.'); return; }
-    toast.success('Return recorded — stock and balance updated.');
+    toast.success('Return recorded, stock and balance updated.');
     try {
       const ret = await returnsApi.sales.get(returnId);
       await generateCreditNotePdf({
@@ -800,7 +801,7 @@ export function ReturnModal({ sale, customerName, productName, companyName, invo
     <>
     <Modal onClose={onClose} maxWidth={560}>
       <div className="modal-header">
-        <h2>Return items — {invoiceNo}</h2>
+        <h2>Return items from {invoiceNo}</h2>
         <button className="close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
       </div>
       <div className="modal-body">
@@ -856,7 +857,7 @@ export function ReturnModal({ sale, customerName, productName, companyName, invo
                     </div>
                     {method === 'cash' && (
                       <select value={payType} onChange={e => setPayType(e.target.value)}>
-                        <option value="">— payment method —</option>
+                        <option value="">Payment method</option>
                         {payTypes.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
                     )}
@@ -932,7 +933,7 @@ function CreateDeliveryModal({ sale, productName, customerAddress, onClose, onDo
       destination: destination.trim() || null, note: note.trim() || null,
     });
     if (res) { toast.success('Delivery note created.'); onDone(); }
-    else toast.error(createMut.error ?? 'Could not create the delivery note — it may already be fully claimed by another one.');
+    else toast.error(createMut.error ?? 'Could not create the delivery note. It may already be fully claimed by another one.');
   };
 
   return (
@@ -1035,7 +1036,7 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
     if (!voidTarget) return;
     const res = await voidMut.mutate(voidTarget.id);
     if (res !== null) {
-      toast.success('Return voided — stock and balance restored.');
+      toast.success('Return voided, stock and balance restored.');
       setVoidTarget(null);
       refetch();
       refetchReturns();
@@ -1067,7 +1068,7 @@ function SaleDetail({ id, onClose, customerName, productName, isAdmin, onVoidedR
 
   return (
     <>
-    <Modal onClose={onClose} maxWidth={680}>
+    <Modal onClose={onClose} page="view">
         <div className="modal-header">
           <h2>
             {data ? <span className="sd-title">{data.doc_no ?? 'Sale'} <span className={saleStatus(data).cls}>{saleStatus(data).label}</span></span> : 'Sale'}

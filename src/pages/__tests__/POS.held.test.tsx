@@ -51,7 +51,7 @@ beforeEach(() => {
 });
 
 const tile = (name: RegExp) => screen.findByRole('option', { name });
-const qtyOf = (name: string) => within(screen.getByRole('group', { name: `Quantity of ${name}` })).getByText(/^\d+$/).textContent;
+const qtyOf = (name: string) => (within(screen.getByRole('group', { name: `Quantity of ${name}` })).getByRole('textbox') as HTMLInputElement).value;
 
 describe('holding a sale at the till', () => {
   it('parks the basket, serves the next customer, then resumes it', async () => {

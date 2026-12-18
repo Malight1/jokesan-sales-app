@@ -12,8 +12,8 @@ describe('in-app help', () => {
     expect(tourKey('/reports/balance')).toBe('/reports/*');
   });
 
-  it('calls the product page Finished Goods for manufacturers', () => {
-    expect(helpFor('/finished-goods', true)?.title).toBe('Products');
+  it('calls the product page Inventory for shops and Finished Goods for manufacturers', () => {
+    expect(helpFor('/finished-goods', true)?.title).toBe('Inventory');
     expect(helpFor('/finished-goods', false)?.title).toBe('Finished Goods');
   });
 

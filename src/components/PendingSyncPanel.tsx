@@ -11,18 +11,18 @@ export default function PendingSyncPanel({ queue, online, onClose }: { queue: Qu
   const [syncing, setSyncing] = React.useState(false);
 
   const syncNow = async () => {
-    if (!online) { toast.error("Still offline — can't sync yet."); return; }
+    if (!online) { toast.error("Still offline, so we can't sync yet."); return; }
     setSyncing(true);
     const { synced, failed } = await flushQueue();
     setSyncing(false);
     if (synced > 0) toast.success(`${items(synced)} synced.`);
-    if (failed > 0) toast.error(`${items(failed)} failed — review below.`);
+    if (failed > 0) toast.error(`${items(failed)} failed. Review below.`);
     if (synced === 0 && failed === 0) toast.info('Nothing to sync.');
   };
 
   const discard = (id: string) => {
     removeFromQueue(id);
-    toast.success('Discarded — this will not be recorded.');
+    toast.success('Discarded. This will not be recorded.');
   };
 
   return (
@@ -42,7 +42,7 @@ export default function PendingSyncPanel({ queue, online, onClose }: { queue: Qu
           {queue.length === 0 ? (
             <p style={{ color: '#94a3b8', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem 0' }}>
               <CheckCircle2 size={22} style={{ display: 'block', margin: '0 auto 0.4rem', color: '#16a34a' }} />
-              Nothing pending — everything is synced.
+              Nothing pending. Everything is synced.
             </p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>

@@ -55,7 +55,11 @@ export function useModalA11y(onClose: () => void) {
     // left people having to Tab past it before they could type anything.
     const controls = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE));
     const first = controls.find(c => !c.classList.contains('close-btn')) ?? controls[0];
-    (first ?? el).focus({ preventScroll: true });
+    // On a phone a focused box throws the keyboard up over the dialog before
+    // anyone has read it, so the dialog itself takes focus there.
+    const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const isBox = !!first && /^(INPUT|SELECT|TEXTAREA)$/.test(first.tagName);
+    if (!el.contains(document.activeElement)) (first && !(touch && isBox) ? first : el).focus({ preventScroll: true });
 
     // The page behind a modal shouldn't scroll under it.
     const prevOverflow = document.body.style.overflow;

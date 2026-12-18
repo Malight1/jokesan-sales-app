@@ -272,7 +272,7 @@ export default function Suppliers() {
       )}
 
       {showModal && (
-        <Modal onClose={() => setShowModal(false)}>
+        <Modal onClose={() => setShowModal(false)} page="form" maxWidth={880}>
             <div className="modal-header">
               <h2>{editRow ? 'Edit Supplier' : 'Add Supplier'}</h2>
               <button className="close-btn" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button>
@@ -377,7 +377,7 @@ function SupplierAccountModal({ supplier, account, canPay, payTypes, onClose, on
 
   return (
     <>
-      <Modal onClose={onClose} maxWidth={640}>
+      <Modal onClose={onClose} page="view">
         <div className="modal-header acct-modal-head">
           <div>
             <h2>{name}</h2>

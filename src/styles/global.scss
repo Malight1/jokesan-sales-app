@@ -5,7 +5,16 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-html { font-size: 16px; scroll-behavior: smooth; }
+:root {
+  --r-sm: 6px;
+  --r: 8px;
+  --r-lg: 12px;
+  --header-h: 62px;
+}
+
+// text-size-adjust stops phones enlarging text by themselves when turned
+// sideways, which reads as the page "zooming".
+html { font-size: 16px; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 body {
   font-family: $font-family;
@@ -119,9 +128,9 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
 
 // Badges
 .badge {
-  &-success { @include badge($success-light, $success); }
-  &-warning { @include badge($warning-light, $warning); }
-  &-danger  { @include badge($danger-light, $danger); }
+  &-success { @include badge($success-light, #166534); }
+  &-warning { @include badge($warning-light, #92400e); }
+  &-danger  { @include badge($danger-light, #b91c1c); }
   &-gray    { @include badge($gray-100, $gray-600); }
   &-primary { @include badge($primary-light, $primary); }
 }
@@ -305,10 +314,11 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
 .empty-state {
   text-align: center;
   padding: 3rem 1rem;
-  color: $gray-400;
+  color: $gray-500;
 
-  svg { margin-bottom: 0.75rem; opacity: 0.4; }
-  p   { font-size: $font-size-sm; }
+  > svg { margin-bottom: 0.75rem; opacity: 0.4; }
+  p   { max-width: 46ch; margin-inline: auto; font-size: $font-size-sm; }
+  > .btn-primary { display: inline-flex; margin-top: 1rem; }
 }
 
 // Divider
@@ -335,6 +345,7 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
     width: 100%;
     max-width: 560px;
     max-height: 90vh;
+    max-height: calc(100dvh - 2rem);
     overflow-y: auto;
     animation: modal-in 0.2s $ease;
 
@@ -615,7 +626,7 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
   &.is-ok { color: $gray-700; }
   &.is-low { color: $danger; }
   &.is-out { color: $danger; font-weight: 700; }
-  &.is-none { color: $gray-400; font-weight: 500; }
+  &.is-none { color: $gray-500; font-weight: 500; }
 }
 
 // Touch screens (phones, tablets at the counter): every control gets a
@@ -625,7 +636,9 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
 @media (hover: none) and (pointer: coarse), (max-width: 768px) {
   .btn-primary, .btn-secondary, .btn-danger, .btn-ghost { min-height: 44px; touch-action: manipulation; }
   .btn-sm { min-height: 40px; }
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea { font-size: 16px; }
+  // !important on purpose: one page styling its own smaller box is all it
+  // takes for an iPhone to zoom the whole screen in when it is tapped.
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea { font-size: 16px !important; }
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select { min-height: 44px; }
   .dt-actions-trigger { min-width: 44px; min-height: 44px; }
   .rv-back, .ca-back { min-height: 44px; }
@@ -636,7 +649,7 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
 .pm-chip {
   display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; white-space: nowrap;
   font-size: $font-size-xs; font-weight: 600; background: $gray-100; color: $gray-700;
-  &.is-none { background: #fef2f2; color: $danger; }
+  &.is-none { background: #fef2f2; color: #b91c1c; }
   &.is-loading { width: 3.5rem; }
 }
 
@@ -709,7 +722,7 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
 .tabular { font-variant-numeric: tabular-nums; }
 
 // A modal title with the record it's about under it.
-.modal-sub { display: block; margin-top: 0.15rem; font-size: $font-size-sm; font-weight: 500; color: $gray-500; }
+.modal-sub { display: block; margin-top: 0.15rem; font-size: $font-size-sm; font-weight: 500; letter-spacing: 0; color: $gray-500; }
 // A label for a group that isn't a single input.
 .form-label { display: block; margin-bottom: 0.4rem; font-size: $font-size-sm; font-weight: 500; color: $gray-700; }
 // Two or three mutually exclusive choices, side by side.
@@ -747,7 +760,7 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
   .doc-footer-docs { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 }
 @media (max-width: 640px) {
-  .modal-overlay .modal-footer.doc-footer {
+  .modal-overlay .modal-footer.doc-footer, .page-view .modal-footer.doc-footer {
     flex-direction: column-reverse; align-items: stretch;
     .doc-footer-docs { display: grid; grid-template-columns: 1fr 1fr; > .btn-ghost { grid-column: 1 / -1; } }
     > .btn-primary { width: 100%; justify-content: center; }
@@ -784,3 +797,11 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
 .text-success { color: $success; }
 .stat-card .stat-value.text-danger { color: $danger; }
 .stat-card .stat-value.text-success { color: $success; }
+
+// Audit log: the two dates share one line, even on a phone.
+.al-range {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-bottom: 1.25rem;
+  @media (max-width: 640px) { > .form-group { flex: 1 1 0; min-width: 0; input { width: 100%; } } > div:last-child { flex-basis: 100%; } }
+}
+
+@media (max-width: 640px) { .fg-head-actions { width: 100%; > .btn-primary { flex: 1 1 100%; justify-content: center; } } }

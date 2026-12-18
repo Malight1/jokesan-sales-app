@@ -154,7 +154,7 @@ function BranchesTab() {
   const [regName, setRegName] = useState('');
   const [regBranch, setRegBranch] = useState('');
 
-  const branchName = (id: string) => branchesQ.data?.find(b => b.id === id)?.name ?? '—';
+  const branchName = (id: string) => branchesQ.data?.find(b => b.id === id)?.name ?? 'Not set';
 
   const openAddRegister = () => { setRegName(''); setRegBranch(branchesQ.data?.[0]?.id ?? ''); setShowRegModal(true); };
   const submitRegister = async (e: React.FormEvent) => {
@@ -1193,7 +1193,7 @@ function TeamTab({ isMultiBranch }: { isMultiBranch: boolean }) {
   // one from Pending Invites only emails if the admin taps "Send email".
   const [sharingFresh, setSharingFresh] = useState(false);
 
-  const branchName = (id: string | null) => branchesQ.data?.find(b => b.id === id)?.name ?? '—';
+  const branchName = (id: string | null) => branchesQ.data?.find(b => b.id === id)?.name ?? 'Not set';
 
   const changeRole = async (m: TeamMember, role: string) => {
     const res = await roleMut.mutate(m.id, role);
@@ -2218,7 +2218,7 @@ function EinvoicingTab() {
     { ok: data.business.rc_number, label: 'Your CAC number (RC)', fix: 'Settings, Tax and books', to: '/settings?tab=books' },
     { ok: data.business.address, label: 'Your business address', fix: 'Settings, Business', to: '/settings' },
     { ok: data.products.ready >= data.products.total, label: 'Tax category and code on each product', count: `${data.products.ready} of ${data.products.total}`,
-      fix: bizLabel(retail, 'Finished Goods', 'Products'), to: '/finished-goods' },
+      fix: bizLabel(retail, 'Finished Goods', 'Inventory'), to: '/finished-goods' },
     { ok: data.customers_b2b.ready >= data.customers_b2b.total, label: 'Tax number for each business customer', count: `${data.customers_b2b.ready} of ${data.customers_b2b.total}`,
       fix: 'Customers', to: '/customers' },
   ];

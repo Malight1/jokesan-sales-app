@@ -12,7 +12,7 @@
   h2 { margin: 0.1rem 0 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.015em; color: $gray-900; }
   p { margin: 0.3rem 0 0; font-size: $font-size-sm; color: $gray-600; line-height: 1.55; }
 }
-.pp-eyebrow { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: $gray-500; }
+.pp-eyebrow { font-size: $font-size-sm; font-weight: 600; color: $gray-600; }
 
 .pp-ring { position: relative; flex-shrink: 0; }
 .pp-ring svg { display: block; }

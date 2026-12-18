@@ -23,6 +23,7 @@ import { printBarcodeLabels, generateBarcode } from '../lib/barcodeLabels';
 import { hasFeature, planFor } from '../lib/features';
 import { PlanChip } from '../components/PlanHint';
 import { isRetail, label } from '../retail';
+import { useOpenFromUrl } from '../lib/useOpenFromUrl';
 import Modal from '../components/Modal';
 
 const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString();
@@ -87,6 +88,7 @@ export default function FinishedGoods() {
     levelsQ.data ? qtyByProduct(fgLevels, branchId).get(id) ?? 0 : 0;
 
   const openCreate = () => { setEditRow(null); setForm(emptyForm); setShowModal(true); };
+  useOpenFromUrl('new-product', openCreate, canEditStock);
   const openEdit = (g: FinishedGood) => {
     setEditRow(g);
     setForm({
@@ -272,7 +274,7 @@ export default function FinishedGoods() {
     <div>
       <div className="page-header">
         <div className="page-title">
-          <h1>{label(retail, 'Finished Goods', 'Products')}</h1>
+          <h1>{label(retail, 'Finished Goods', 'Inventory')}</h1>
           <p>{rows
             ? `${rows.length.toLocaleString()} product${rows.length === 1 ? '' : 's'} · ${fmt(Math.round(totalValue))} ${showCost ? 'in stock at cost' : 'in stock at selling price'}${manyBranches ? ` · showing ${myBranchName}` : ''}`
             : ' '}</p>
@@ -308,7 +310,7 @@ export default function FinishedGoods() {
         searchKeys={[g => g.name, g => g.barcode ?? '']}
         searchPlaceholder="Search by name or scan a barcode…"
         exportName="finished-goods"
-        exportTitle={label(retail, 'Finished Goods', 'Products')}
+        exportTitle={label(retail, 'Finished Goods', 'Inventory')}
         rowActions={canEditStock ? rowActions : undefined}
         toolbarExtra={<button className="btn-secondary btn-sm" onClick={printLabels}><Printer size={14} /> Print Labels</button>}
         emptyMessage={activeView.key === 'all'
@@ -348,7 +350,7 @@ export default function FinishedGoods() {
       })()}
 
       {showModal && (
-        <Modal onClose={() => setShowModal(false)}>
+        <Modal onClose={() => setShowModal(false)} page="form" maxWidth={880}>
             <div className="modal-header">
               <h2>{editRow ? 'Edit Product' : label(retail, 'Add Finished Good', 'Add Product')}</h2>
               <button className="close-btn" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button>

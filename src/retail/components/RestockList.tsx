@@ -9,15 +9,15 @@ const num = (n: unknown) => Number(n) || 0;
 
 // What's running out — question 2 of 4 (plan §1.1), actionable rather than
 // a passive count: every row links straight to buying more.
-export default function RestockList({ d }: { d: DashboardSummary }) {
+export default function RestockList({ d, canBuy = true }: { d: DashboardSummary; canBuy?: boolean }) {
   const items = (d.low_stock ?? []).filter(i => i.kind === 'finished_good');
-  const noProducts = num(d.stock_value?.product_count) === 0;
+  const noProducts = !!d.stock_value && num(d.stock_value?.product_count) === 0;
 
   return (
     <section className="rt-panel" aria-labelledby="rt-restock-title">
       <header className="rt-panel-head">
         <div>
-          <h3 id="rt-restock-title">Running out</h3>
+          <h2 id="rt-restock-title">Running out</h2>
           <p className="rt-panel-sub">Below their reorder level</p>
         </div>
         <Link to="/stock-alerts" className="rt-link">All alerts</Link>
@@ -53,7 +53,7 @@ export default function RestockList({ d }: { d: DashboardSummary }) {
                 </div>
                 <div className="rt-list-end">
                   <span className={`rt-chip ${out ? 'bad' : 'warn'}`}>{out ? 'None left' : `${count(i.qty)}${unit(num(i.qty))} left`}</span>
-                  <Link to="/purchases" className="rt-btn rt-btn-ghost rt-btn-sm">Buy</Link>
+                  {canBuy && <Link to="/purchases?open=buy-stock" className="rt-btn rt-btn-ghost rt-btn-sm">Buy</Link>}
                 </div>
               </li>
             );

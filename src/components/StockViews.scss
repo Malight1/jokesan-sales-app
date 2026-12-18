@@ -7,6 +7,15 @@
   margin-bottom: 0.9rem;
 }
 
+// A phone shows them on one line that slides, so the list starts higher.
+@media (max-width: 640px) {
+  .sv-strip {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1rem; padding: 2px 1rem;
+    &::-webkit-scrollbar { display: none; }
+  }
+  .sv-view { flex: 0 0 auto; white-space: nowrap; }
+}
+
 .sv-view {
   display: inline-flex;
   align-items: center;

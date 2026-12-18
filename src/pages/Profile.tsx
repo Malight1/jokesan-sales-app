@@ -73,27 +73,27 @@ export default function Profile() {
 
           <form onSubmit={saveName}>
             <div className="form-group">
-              <label>Full name</label>
-              <input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="e.g. Amaka Obi" />
+              <label htmlFor="pf-0">Full name</label>
+              <input id="pf-0" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="e.g. Amaka Obi" />
             </div>
 
             <div className="form-group">
-              <label>Email</label>
-              <input value={profile?.email ?? ''} disabled />
-              <small style={{ color: '#94a3b8', fontSize: '0.78rem' }}>
+              <label htmlFor="pf-1">Email</label>
+              <input id="pf-1" value={profile?.email ?? ''} disabled />
+              <small style={{ color: '#64748b', fontSize: '0.78rem' }}>
                 Your email is how you sign in and can't be changed here.
               </small>
             </div>
 
             <div className="form-group">
-              <label>Company</label>
-              <input value={tenant?.name ?? ''} disabled />
+              <label htmlFor="pf-2">Company</label>
+              <input id="pf-2" value={tenant?.name ?? ''} disabled />
             </div>
 
             <div className="form-group">
-              <label>Role</label>
-              <input value={profile ? (ROLE_LABEL[profile.role] ?? profile.role) : ''} disabled />
-              <small style={{ color: '#94a3b8', fontSize: '0.78rem' }}>
+              <label htmlFor="pf-3">Role</label>
+              <input id="pf-3" value={profile ? (ROLE_LABEL[profile.role] ?? profile.role) : ''} disabled />
+              <small style={{ color: '#64748b', fontSize: '0.78rem' }}>
                 Only an admin can change a role.
               </small>
             </div>
@@ -111,14 +111,14 @@ export default function Profile() {
 
           <form onSubmit={savePassword}>
             <div className="form-group">
-              <label>New password</label>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)}
+              <label htmlFor="pf-4">New password</label>
+              <input id="pf-4" type="password" value={password} onChange={e => setPassword(e.target.value)}
                      autoComplete="new-password" placeholder="At least 8 characters" />
             </div>
 
             <div className="form-group">
-              <label>Confirm new password</label>
-              <input type="password" value={confirm} onChange={e => setConfirm(e.target.value)}
+              <label htmlFor="pf-5">Confirm new password</label>
+              <input id="pf-5" type="password" value={confirm} onChange={e => setConfirm(e.target.value)}
                      autoComplete="new-password" placeholder="Type it again" />
             </div>
 

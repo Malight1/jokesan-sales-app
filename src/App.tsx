@@ -6,6 +6,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import PublicGate from './components/PublicGate';
 import ScrollToTop from './components/ScrollToTop';
 import Layout from './components/Layout';
+import MakerOnly from './components/MakerOnly';
 import { Loading } from './components/DataStates';
 import './styles/global.scss';
 
@@ -118,8 +119,8 @@ export default function App() {
                         <Route path="/quotes" element={<Quotes />} />
                         <Route path="/deliveries" element={<Deliveries />} />
                         <Route path="/purchases" element={<Purchases />} />
-                        <Route path="/inventory" element={<Inventory />} />
-                        <Route path="/production" element={<Production />} />
+                        <Route path="/inventory" element={<MakerOnly><Inventory /></MakerOnly>} />
+                        <Route path="/production" element={<MakerOnly><Production /></MakerOnly>} />
                         <Route path="/finished-goods" element={<FinishedGoods />} />
                         <Route path="/expenses" element={<Expenses />} />
                         <Route path="/customers" element={<Customers />} />

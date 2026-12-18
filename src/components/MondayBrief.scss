@@ -9,11 +9,6 @@
   position: relative;
   overflow: hidden;
   animation: mb-in 0.35s $ease both;
-  &::before {
-    content: '';
-    position: absolute; inset: 0 auto 0 0; width: 3px;
-    background: $primary;
-  }
 }
 
 .mb-head {

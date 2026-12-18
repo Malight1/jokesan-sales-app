@@ -43,7 +43,7 @@ export default function TransferWaitModal({ payment: initial, onPaid, onCancel, 
     setOffline(false);
     if (res.payment) setPayment(res.payment);
     if (res.shortBy) setShortBy(res.shortBy);
-    if (res.status === 'paid' && res.payment && !done.current) {
+    if ((res.status === 'paid' || res.status === 'used') && res.payment && !done.current) {
       done.current = true;
       setTimeout(() => onPaid(res.payment!), 900);
     } else if (manual && res.status === 'pending') {

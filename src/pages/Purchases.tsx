@@ -132,6 +132,7 @@ export default function Purchases() {
   const [returnFor, setReturnFor] = useState<PurchaseOrder | null>(null);
   const [showOrderModal, setShowOrderModal] = useState(false);
   useOpenFromUrl('order-stock', () => setShowOrderModal(true));
+  useOpenFromUrl('buy-stock', () => setBuying({ productId: null }));
   const [receiveFor, setReceiveFor] = useState<PurchaseOrder | null>(null);
   const [cancelFor, setCancelFor] = useState<PurchaseOrder | null>(null);
 
@@ -245,7 +246,7 @@ export default function Purchases() {
             {/* Order now, receive later: materials and products (0067). */}
             <button className="btn-secondary" onClick={() => setShowOrderModal(true)}><PackagePlus size={16} /> Order Stock</button>
             <button className="btn-primary" onClick={() => setBuying({ productId: null })} data-tour="purch-new">
-              <Plus size={16} /> {label(retail, 'Quick Purchase', 'Buy Stock')}
+              <Plus size={16} /> {label(retail, 'Record Purchase', 'Buy Stock')}
             </button>
           </div>
         )}
@@ -532,7 +533,7 @@ function QuickPurchaseModal({ retail, suppliers, products, productsLoading, payT
 
   return (
     <>
-      <Modal onClose={onClose} maxWidth={760}>
+      <Modal onClose={onClose} page="form">
         <div className="modal-header">
           <h2>{label(retail, 'New Purchase', 'Buy Stock')}</h2>
           <button className="close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
@@ -573,7 +574,7 @@ function QuickPurchaseModal({ retail, suppliers, products, productsLoading, payT
               <p className="pur-note is-warn">
                 {label(retail,
                   'You have no materials yet. Add them on the Raw Materials page first, then come back to record what you bought.',
-                  'You have no products yet. Add them on the Products page first, then come back to record what you bought.')}
+                  'You have no products yet. Add them in Inventory first, then come back to record what you bought.')}
               </p>
             ) : (
               <div className="pur-lines">
@@ -1027,7 +1028,7 @@ function OrderStockModal({ retail, suppliers, materials, goods, onClose, onDone 
   };
 
   return (
-    <Modal onClose={onClose} maxWidth={760}>
+    <Modal onClose={onClose} page="form">
       <div className="modal-header">
         <h2>Order Stock</h2>
         <button className="close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
@@ -1143,7 +1144,7 @@ function ReceivePurchaseModal({ purchase, itemName, item, onClose, onDone }: {
   };
 
   return (
-    <Modal onClose={onClose} maxWidth={600}>
+    <Modal onClose={onClose} page="form">
       <div className="modal-header">
         <h2>Receive {purchase.doc_no}</h2>
         <button className="close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
@@ -1257,7 +1258,7 @@ function PurchaseDetail({ id, retail, onClose, supplierName, productName, payTyp
 
   return (
     <>
-    <Modal onClose={onClose} maxWidth={680}>
+    <Modal onClose={onClose} page="view">
         <div className="modal-header">
           <h2>{po?.doc_no ? `Purchase ${po.doc_no}` : 'Purchase'} {status && <span className={status.cls} style={{ marginLeft: 8, verticalAlign: 'middle' }}>{status.label}</span>}</h2>
           <button className="close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>

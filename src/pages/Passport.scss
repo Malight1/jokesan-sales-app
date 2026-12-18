@@ -1,6 +1,7 @@
 @use '../styles/variables' as *;
 
-.pport { max-width: 1180px; animation: pport-rise 0.35s $ease both; }
+.pport .pp { max-width: none; margin: 0; }
+.pport { animation: pport-rise 0.35s $ease both; }
 .pport-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 1rem; align-items: start; }
 .pport-side { display: flex; flex-direction: column; gap: 1rem; position: sticky; top: calc(#{$header-height} + 1rem); }
 

@@ -178,11 +178,11 @@ $warn-text: #b45309;
 
   @media (hover: hover) { &:hover:not(:disabled) { background: $gray-50; } }
   &.is-active { background: $gray-50; }
-  &.is-active { box-shadow: inset 3px 0 0 $primary; }
+  &.is-active { background: $gray-100; }
   &:active:not(:disabled) { background: $primary-light; }
   &:focus-visible { outline: none; box-shadow: inset 0 0 0 2px $primary; }
 
-  &.in-cart { box-shadow: inset 3px 0 0 $primary; }
+  &.in-cart { background: $primary-light; }
   &.in-cart .prow-name { color: $primary-dark; }
 
   &.is-out { cursor: not-allowed; .prow-name, .prow-price { color: $gray-400; } .prow-add { visibility: hidden; } }
@@ -285,7 +285,7 @@ $warn-text: #b45309;
   transition: background-color 0.15s $ease, color 0.15s $ease;
 
   &:hover { background: $danger-light; color: $danger; }
-  &.is-armed { background: $danger; color: $white; }
+  &:focus-visible { outline: none; box-shadow: $ring; }
 }
 
 // Park the basket while a customer steps away (lib/heldSales).
@@ -516,8 +516,8 @@ $warn-text: #b45309;
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  min-height: 24px;
-  padding: 0;
+  min-height: 32px;
+  padding: 0 0.15rem;
   border: none;
   background: none;
   color: $primary;
@@ -548,8 +548,8 @@ $warn-text: #b45309;
   button {
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
     border: none;
     background: $white;
     color: $gray-700;
@@ -561,15 +561,26 @@ $warn-text: #b45309;
     &:disabled { color: $gray-300; cursor: not-allowed; }
   }
 
-  span {
-    display: grid;
-    place-items: center;
-    min-width: 42px;
+  // The number is a box you can type in.
+  input {
+    width: auto;
+    min-width: 46px;
+    max-width: 84px;
+    padding: 0 0.3rem;
+    border: 0;
     border-left: 1px solid $gray-200;
     border-right: 1px solid $gray-200;
+    border-radius: 0;
+    background: $white;
+    text-align: center;
+    font: inherit;
+    font-size: 0.95rem;
     font-weight: 700;
     color: $gray-900;
     font-variant-numeric: tabular-nums;
+    cursor: text;
+    &:hover { background: $gray-50; }
+    &:focus { outline: none; background: $primary-light; box-shadow: inset 0 0 0 2px $primary; }
   }
 }
 
@@ -866,7 +877,7 @@ $warn-text: #b45309;
     transition: border-color 0.15s $ease, box-shadow 0.15s $ease;
 
     &:focus { border-color: $primary; box-shadow: $ring; }
-    &::placeholder { color: $gray-300; }
+    &::placeholder { color: $gray-400; }
   }
 }
 
@@ -969,6 +980,7 @@ $warn-text: #b45309;
   }
 }
 
+.co-paid { margin-bottom: 0.6rem; }
 .checkout-btn {
   display: flex;
   align-items: center;
@@ -1021,6 +1033,7 @@ $warn-text: #b45309;
   display: grid;
   place-items: center;
   min-height: calc(100vh - #{$header-height} - 3rem);
+  min-height: calc(100dvh - #{$header-height} - 3rem);
   padding: 1rem 0;
 }
 
@@ -1151,7 +1164,8 @@ $warn-text: #b45309;
 
 
   // Phone: the list fills the screen above the sale bar.
-  .pos-products { height: calc(100dvh - #{$header-height} - 8rem); }
+  .pos-products { height: calc(100dvh - #{$header-height} - 6rem); }
+  .pos-search kbd { display: none; }
 
   .pos-cart {
     position: fixed;
@@ -1335,6 +1349,32 @@ $warn-text: #b45309;
     border-radius: 4px; background: $white; color: $gray-600; font: 700 0.7rem/1.4 inherit;
   }
 }
+// Two halves on a laptop: what is owed and how, then the money itself. All
+// of it fits without scrolling. A phone stacks them.
+.pay-half { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+@media (min-width: 861px) {
+  .pay-step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; min-height: 320px; }
+}
+.pay-tell {
+  display: flex; align-items: center; gap: 0.85rem; padding: 1rem;
+  border-radius: $radius-lg; background: $gray-50; color: $primary;
+  svg { flex-shrink: 0; }
+  p { margin: 0; font-size: $font-size-base; line-height: 1.45; color: $gray-700; strong { color: $gray-900; font-variant-numeric: tabular-nums; } }
+}
+.recent-sales {
+  margin-top: 1.25rem;
+  h3 { margin: 0 0 0.35rem; font-size: $font-size-sm; font-weight: 700; color: $gray-800; }
+  ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid $gray-200; }
+  button {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; min-height: 54px; padding: 0.4rem 0.5rem;
+    border: 0; border-bottom: 1px solid $gray-200; background: none; font: inherit; text-align: left; color: $gray-900; cursor: pointer;
+    &:hover { background: $gray-50; }
+    &:focus-visible { outline: none; box-shadow: inset 0 0 0 2px $primary; }
+    strong { display: block; font-size: $font-size-sm; font-weight: 600; } small { font-size: $font-size-xs; color: $gray-600; }
+    b { font-variant-numeric: tabular-nums; }
+  }
+}
+
 .pay-due {
   display: flex;
   flex-direction: column;
@@ -1345,7 +1385,7 @@ $warn-text: #b45309;
   background: $gray-50;
   border: 1px solid $gray-200;
   text-align: center;
-  > span { font-size: $font-size-xs; font-weight: 600; color: $gray-500; text-transform: uppercase; letter-spacing: 0.04em; }
+  > span { font-size: $font-size-sm; font-weight: 600; color: $gray-600; }
   > strong { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; color: $gray-900; font-variant-numeric: tabular-nums; }
   > small { font-size: $font-size-sm; color: $gray-600; }
 }

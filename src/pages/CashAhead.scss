@@ -91,7 +91,7 @@
 .ca-chip {
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.15rem 0.75rem;
   padding: 0.6rem 0.5rem 0.6rem 0.85rem;
-  border: 1px solid $gray-200; border-left: 3px solid $primary;
+  border: 1px solid $gray-200; 
   border-radius: $radius;
   animation: ca-rise 0.22s $ease both;
   span { font-size: $font-size-sm; font-weight: 600; color: $gray-800; }

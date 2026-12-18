@@ -45,7 +45,7 @@
   }
   .tw-body { flex: 1; min-width: 0; strong { color: $gray-900; } }
   .tw-when { flex-shrink: 0; font-size: $font-size-xs; color: $gray-500; white-space: nowrap; }
-  .tw-foot { margin-top: 0.75rem; font-size: $font-size-xs; color: $gray-400; a { color: $primary; font-weight: 600; text-decoration: none; } }
+  .tw-foot { margin-top: 0.75rem; font-size: $font-size-xs; color: $gray-500; a { color: $primary; font-weight: 600; text-decoration: none; } }
 
   @media (max-width: 560px) {
     .tw-head { flex-direction: column; }

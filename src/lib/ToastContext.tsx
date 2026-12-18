@@ -24,7 +24,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const push = useCallback((type: ToastType, message: string) => {
     const id = ++counter;
-    setToasts(t => [...t, { id, type, message }]);
+    // The same message again replaces the old one, so tapping a blocked
+    // button four times doesn't bury the screen under four copies.
+    setToasts(t => [...t.filter(x => x.message !== message), { id, type, message }]);
     // auto-dismiss; errors linger a little longer
     setTimeout(() => remove(id), type === 'error' ? 6000 : 4000);
   }, [remove]);

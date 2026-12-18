@@ -33,12 +33,12 @@ export default function TillHeader({ shift, onChanged }: { shift: ShiftReport; o
       <span className="till-status"><Wallet size={15} aria-hidden="true" /> Till open since {openedAt}</span>
       <div className="till-actions">
         <button type="button" className="btn-secondary btn-sm" onClick={() => setShowCash(true)}>
-          <ArrowLeftRight size={15} aria-hidden="true" /> Pay in / out
+          <ArrowLeftRight size={15} aria-hidden="true" /> Cash in / out
         </button>
         <button type="button" className="btn-secondary btn-sm" onClick={viewX}>
-          <ClipboardList size={15} aria-hidden="true" /> X report
+          <ClipboardList size={15} aria-hidden="true" /> Till so far
         </button>
-        <button type="button" className="btn-primary btn-sm" onClick={() => setShowClose(true)}>
+        <button type="button" className="btn-secondary btn-sm" onClick={() => setShowClose(true)}>
           <Lock size={15} aria-hidden="true" /> Close till
         </button>
       </div>
@@ -48,7 +48,7 @@ export default function TillHeader({ shift, onChanged }: { shift: ShiftReport; o
 
       {showX && (
         <Modal onClose={() => setShowX(false)} maxWidth={380}>
-          <div className="modal-header"><h2>X report</h2></div>
+          <div className="modal-header"><h2>Till so far</h2></div>
           <div className="modal-body">
             {xError && <p style={{ color: '#dc2626' }}>{xError}</p>}
             {!xError && !xReport && <p>Loading…</p>}
@@ -60,7 +60,7 @@ export default function TillHeader({ shift, onChanged }: { shift: ShiftReport; o
                   <div><span>Expected cash</span><strong>{fmt(xReport.expected.cash)}</strong></div>
                 </div>
                 <p className="till-close-summary">
-                  {xReport.sales_count} sale{xReport.sales_count === 1 ? '' : 's'} so far this till
+                  {xReport.sales_count ?? 0} sale{xReport.sales_count === 1 ? '' : 's'} so far this till
                   {xReport.refunds_total ? ` · ${fmt(xReport.refunds_total)} refunded` : ''}
                 </p>
               </>

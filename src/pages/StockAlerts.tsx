@@ -111,7 +111,7 @@ export default function StockAlerts() {
         <span className="sa-dot" aria-hidden="true" />
         <div className="sa-item">
           <strong>{l.name}</strong>
-          <small>{kindName(l)}{showBranch ? ` · ${l.branch_name}` : ''}</small>
+          {(!retail || showBranch) && <small>{[retail ? '' : kindName(l), showBranch ? l.branch_name : ''].filter(Boolean).join(' · ')}</small>}
         </div>
         <div className="sa-level">
           <div className="sa-figure">
@@ -182,7 +182,7 @@ export default function StockAlerts() {
         </div>
         <div className="dt-search sa-search">
           <Search size={15} />
-          <input value={search} onChange={e => setSearch(e.target.value)}
+          <input aria-label="Search stock alerts" value={search} onChange={e => setSearch(e.target.value)}
                  placeholder={showBranch ? 'Search items or branches…' : 'Search items…'} />
         </div>
       </div>

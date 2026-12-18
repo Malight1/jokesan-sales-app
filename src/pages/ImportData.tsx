@@ -130,7 +130,7 @@ export default function ImportData() {
               </button>
             ))}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginTop: '1.5rem' }}>
             <button className="btn-ghost btn-sm" onClick={() => downloadTemplate(entity)}>
               <Download size={14} /> Download {entity.label} template
             </button>
@@ -162,7 +162,7 @@ export default function ImportData() {
         <div className="card">
           <h3 style={{ marginBottom: '0.35rem' }}>Match your columns</h3>
           <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
-            We matched them automatically — adjust any that are wrong. {rows.length} rows ready.
+            We matched them automatically. Adjust any that are wrong. {rows.length} rows ready.
           </p>
 
           <div className="map-list">
@@ -173,7 +173,7 @@ export default function ImportData() {
                 </div>
                 <ArrowRight size={14} color="#94a3b8" />
                 <select value={mapping[f.key] ?? ''} onChange={e => setMapping(m => ({ ...m, [f.key]: e.target.value }))}>
-                  <option value="">— skip —</option>
+                  <option value="">Skip</option>
                   {headers.map(h => <option key={h} value={h}>{h}</option>)}
                 </select>
               </div>
@@ -193,7 +193,7 @@ export default function ImportData() {
               <tbody>
                 {rows.slice(0, 3).map((r, i) => {
                   const m = mappedRow(r);
-                  return <tr key={i}>{entity.fields.map(f => <td key={f.key} data-label={f.label}>{m[f.key] || <span style={{ color: '#cbd5e1' }}>—</span>}</td>)}</tr>;
+                  return <tr key={i}>{entity.fields.map(f => <td key={f.key} data-label={f.label}>{m[f.key] || <span style={{ color: '#64748b' }}>Empty</span>}</td>)}</tr>;
                 })}
               </tbody>
             </table>
@@ -202,7 +202,7 @@ export default function ImportData() {
           {importing && (
             <div className="progress-wrap">
               <div className="progress-bar"><div className="progress-fill" style={{ width: `${progress}%` }} /></div>
-              <span>{progress}% — importing…</span>
+              <span>{progress}% done, importing…</span>
             </div>
           )}
 

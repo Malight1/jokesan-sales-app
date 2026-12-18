@@ -108,7 +108,7 @@ const HELP: Record<string, PageHelp> = {
     steps: ['Choose Add Supplier.', 'Open a supplier to see unpaid bills and record payments to them.'],
   },
   '/finished-goods': {
-    title: 'Products',
+    title: 'Inventory',
     intro: 'Everything you sell, with its price, what it cost you and how much is in stock.',
     steps: [
       'Choose Add Product: name, unit, cost, selling price and a barcode if it has one.',
@@ -152,7 +152,7 @@ const HELP: Record<string, PageHelp> = {
     title: 'Purchases',
     intro: 'Stock you buy from suppliers. ProfixBook shows your margin on every item before you save.',
     steps: [
-      'Choose Buy Stock (Quick Purchase if you make products) and pick the supplier.',
+      'Choose Buy Stock (Record Purchase if you make products) and pick the supplier.',
       'Add each item with the quantity and what you paid.',
       'Enter any supplier VAT, and the amount you paid now. The rest is what you owe them.',
       'Ordering ahead? Choose Order Stock. Nothing is owed until you Receive it, and you can receive it in parts as it arrives.',

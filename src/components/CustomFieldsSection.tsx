@@ -28,7 +28,7 @@ export default function CustomFieldsSection({ defs, values, onChange, title = 'C
               <input type="date" value={values[d.key] ?? ''} onChange={e => set(d.key, e.target.value)} required={d.required} />
             ) : d.type === 'select' ? (
               <select value={values[d.key] ?? ''} onChange={e => set(d.key, e.target.value)} required={d.required}>
-                <option value="">— select —</option>
+                <option value="">Select</option>
                 {(d.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
               </select>
             ) : (

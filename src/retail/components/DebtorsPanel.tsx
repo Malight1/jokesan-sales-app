@@ -36,7 +36,7 @@ export default function DebtorsPanel({ d, onReminded }: { d: DashboardSummary; o
     <section className="rt-panel" aria-labelledby="rt-debtors-title">
       <header className="rt-panel-head">
         <div>
-          <h3 id="rt-debtors-title">Who owes you</h3>
+          <h2 id="rt-debtors-title">Who owes you</h2>
           <p className="rt-panel-sub">{naira(outstanding)} out on credit, across all customers</p>
         </div>
       </header>

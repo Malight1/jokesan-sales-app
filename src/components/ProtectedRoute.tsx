@@ -10,7 +10,7 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <Loader2 className="spin" size={28} color="#2563eb" />
       </div>
     );
@@ -28,7 +28,7 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
   // Deactivated by an admin → block the whole app
   if (profile && profile.is_active === false) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '1rem', textAlign: 'center' }}>
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '1rem', textAlign: 'center' }}>
         <h2 style={{ color: '#dc2626' }}>Account deactivated</h2>
         <p style={{ color: '#64748b', maxWidth: 380 }}>
           Your access has been turned off by your company administrator. Contact them if you think this is a mistake.

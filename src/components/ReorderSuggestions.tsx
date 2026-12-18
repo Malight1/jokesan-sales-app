@@ -6,6 +6,7 @@ import { reorder as reorderApi, suppliers as suppliersApi, ReorderSuggestion, Su
 import { useAuth } from '../lib/AuthContext';
 import { whatsappLink } from '../lib/whatsapp';
 import { groupBySupplier, reorderMessage } from '../lib/reorderMessage';
+import { pluralUnit } from '../lib/units';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
 import { useBranches } from '../lib/useBranches';
@@ -16,7 +17,7 @@ import { Loading } from './DataStates';
 // and a cover-days target, all worked out in plain SQL so the numbers can
 // be checked. Materials are ordered in bulk as purchase orders. A shop's
 // own products (0050, from how fast each one sells) get a Buy link that
-// opens Quick Purchase with the product, quantity and supplier filled in.
+// opens the purchase form with the product, quantity and supplier filled in.
 // A manufacturer's finished goods are produced, so they get no row.
 export default function ReorderSuggestions() {
   const toast = useToast();
@@ -95,7 +96,7 @@ export default function ReorderSuggestions() {
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <strong>{s.name}</strong>
                 <span style={{ color: '#2563eb', fontWeight: 600 }}>
-                  Buy {s.suggested_qty.toLocaleString()} {s.unit ?? 'units'}
+                  Buy {s.suggested_qty.toLocaleString()} {pluralUnit(s.unit ?? 'unit', s.suggested_qty)}
                 </span>
               </div>
               <p style={{ color: '#64748b', fontSize: '0.82rem', margin: '0.25rem 0 0' }}>{s.reason}</p>
@@ -114,7 +115,7 @@ export default function ReorderSuggestions() {
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <strong>{s.name}</strong>
                 <span style={{ color: '#2563eb', fontWeight: 600 }}>
-                  Order {s.suggested_qty.toLocaleString()} {s.unit ?? 'units'}
+                  Order {s.suggested_qty.toLocaleString()} {pluralUnit(s.unit ?? 'unit', s.suggested_qty)}
                 </span>
               </div>
               <p style={{ color: '#64748b', fontSize: '0.82rem', margin: '0.25rem 0 0' }}>{s.reason}</p>

@@ -54,7 +54,7 @@ export default function Batches() {
   const q = useQuery<FgBatch[]>(() => batchesApi.list(includeEmpty), [includeEmpty]);
   const goodsQ = useQuery<FinishedGood[]>(() => goodsApi.list(), []);
   const goodsById = useMemo(() => new Map((goodsQ.data ?? []).map(g => [g.id, g])), [goodsQ.data]);
-  const productName = (id: string) => goodsById.get(id)?.name ?? '—';
+  const productName = (id: string) => goodsById.get(id)?.name ?? 'Not set';
 
   const [traceFor, setTraceFor] = useState<FgBatch | null>(null);
   const [statusFor, setStatusFor] = useState<{ batch: FgBatch; status: BatchStatus } | null>(null);
@@ -93,7 +93,7 @@ export default function Batches() {
     ...(multi ? [{ key: 'branch', header: 'Branch', value: (b: FgBatch) => nameOf(b.branch_id) }] : []),
     { key: 'qty_remaining', header: 'Left', align: 'right', value: b => Number(b.qty_remaining),
       render: b => <><strong>{num(b.qty_remaining)}</strong><span className="text-muted"> of {num(b.qty)}</span></> },
-    { key: 'mfg_date', header: 'Made', value: b => b.mfg_date ?? '', render: b => b.mfg_date ? longDate(b.mfg_date) : '—' },
+    { key: 'mfg_date', header: 'Made', value: b => b.mfg_date ?? '', render: b => b.mfg_date ? longDate(b.mfg_date) : 'Not set' },
     { key: 'expiry_date', header: 'Expires', value: b => b.expiry_date ?? '9999',
       render: b => {
         if (!b.expiry_date) return <span className="text-muted">No expiry</span>;
@@ -148,6 +148,16 @@ export default function Batches() {
 
       <DataTable
         columns={columns}
+        mobileRow={b => (
+          <>
+            <span className="dt-m-main"><strong>{productName(b.finished_good_id)}</strong><small>{[b.batch_no, `${num(b.qty_remaining)} of ${num(b.qty)} left`].filter(Boolean).join(' · ')}</small></span>
+            <span className="dt-m-side">
+              {b.status !== 'available'
+                ? <span className={STATUS_BADGE[b.status] ?? 'badge-gray'}>{BATCH_STATUS[b.status] ?? b.status}</span>
+                : columns.find(c => c.key === 'expiry_date')?.render?.(b)}
+            </span>
+          </>
+        )}
         rows={rows}
         views={q.data ? <StockViews views={VIEWS} value={view} onChange={k => setView(k as View)} label="Show batches" /> : null}
         loading={q.loading}
@@ -262,7 +272,7 @@ function WriteOffModal({ batch, productName, unit, suggest, onClose, onDone }: {
 
   const submit = async () => {
     if (reason === 'Other' && !note.trim()) return;
-    const full = note.trim() ? `${reason} — ${note.trim()}` : reason;
+    const full = note.trim() ? `${reason}: ${note.trim()}` : reason;
     const res = await mut.mutate('finished_good', batch.id, full);
     if (res !== null) onDone();
   };
@@ -330,7 +340,7 @@ function TraceModal({ productId, batchNo, companyName, onClose }: {
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem', marginBottom: '1.1rem', fontSize: '0.85rem' }}>
               <div><span style={{ color: '#94a3b8' }}>Product</span><br /><strong>{data.product}</strong></div>
-              <div><span style={{ color: '#94a3b8' }}>Made</span><br /><strong>{data.mfg_date ? longDate(data.mfg_date) : '—'}</strong></div>
+              <div><span style={{ color: '#94a3b8' }}>Made</span><br /><strong>{data.mfg_date ? longDate(data.mfg_date) : 'Not set'}</strong></div>
               <div><span style={{ color: '#94a3b8' }}>Expires</span><br /><strong>{data.expiry_date ? longDate(data.expiry_date) : 'No expiry'}</strong></div>
               <div><span style={{ color: '#94a3b8' }}>Status</span><br />
                 <span className={STATUS_BADGE[data.status]}>{BATCH_STATUS[data.status]}</span></div>
@@ -353,9 +363,9 @@ function TraceModal({ productId, batchNo, companyName, onClose }: {
                         <tr key={i}>
                           <td style={cell}>{s.material}</td>
                           <td style={cell}>{num(s.qty)}{s.unit ? ` ${pluralUnit(s.unit, Number(s.qty))}` : ''}</td>
-                          <td style={cell}>{s.supplier ?? '—'}</td>
-                          <td style={cell}>{s.supplier_batch_no ?? '—'}</td>
-                          <td style={cell}>{s.material_expiry ? longDate(s.material_expiry) : '—'}</td>
+                          <td style={cell}>{s.supplier ?? 'Not set'}</td>
+                          <td style={cell}>{s.supplier_batch_no ?? 'Not set'}</td>
+                          <td style={cell}>{s.material_expiry ? longDate(s.material_expiry) : 'Not set'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -389,7 +399,7 @@ function TraceModal({ productId, batchNo, companyName, onClose }: {
                       {data.sales.map(s => (
                         <tr key={s.sale_id}>
                           <td style={cell}>{longDate(s.date)}</td>
-                          <td style={cell}>{s.doc_no ?? '—'}</td>
+                          <td style={cell}>{s.doc_no ?? 'Not set'}</td>
                           {data.shows_customers && <td style={cell}>{s.customer}{s.phone ? <><br /><span style={{ color: '#94a3b8' }}>{s.phone}</span></> : null}</td>}
                           <td style={cell}>{s.branch}</td>
                           <td style={cell}>{num(s.qty)}{u(Number(s.qty))}</td>

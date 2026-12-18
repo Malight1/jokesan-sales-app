@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { NavLink, useLocation, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingCart, Package, Truck,
   FlaskConical, DollarSign, Users, UserCheck, BarChart2, ArrowLeftRight, Bell, LogOut, Settings as SettingsIcon, Lightbulb, Monitor, Upload, ShieldCheck, Landmark, BadgeCheck, CloudOff, WifiOff, AlertTriangle, XCircle, Menu, UserCircle, MapPin, Repeat, Layers, Receipt, Send, Sparkles, LifeBuoy, Building2, MessageSquare, Wallet,
-  Search, HandCoins, CalendarClock, Hourglass, CheckCircle2, Stamp
+  Search, HandCoins, CalendarClock, Hourglass, CheckCircle2, Stamp, PanelLeftClose, PanelLeftOpen, ScanBarcode, Home, Factory
 } from 'lucide-react';
 import { stock, branches as branchesApi, support as supportApi, platform as platformApi, alerts as alertsApi, StockLevel, AlertsSummary } from '../lib/api';
 import { naira } from '../lib/money';
@@ -23,7 +23,11 @@ import { HelpButton, PageTour } from './help/HelpCenter';
 import { isRetail, label } from '../retail';
 import { lockFor, ROUTE_FEATURE, effectivePlan, planLevel, newOnPlan } from '../lib/features';
 import PlanTag from './PlanTag';
+import { RETAIL_GROUPS, MAKER_GROUPS, NavGroup } from './shell/navGroups';
+import { ShopMenu, PhoneBar, SideNav, fillGroups, NavEntry } from './shell/Nav';
 import '../styles/layout.scss';
+import '../styles/shop.scss';
+import '../styles/maker.scss';
 
 const navItems = [
   {
@@ -271,7 +275,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   useEffect(() => { setNotifOpen(false); setDrawerOpen(false); setAccountOpen(false); setPaletteOpen(false); }, [location.pathname]);
 
   const retail = isRetail(tenant);
-  const title = (retail && location.pathname === '/finished-goods') ? 'Products'
+  const title = (retail && location.pathname === '/finished-goods') ? 'Inventory'
+    : (retail && location.pathname === '/sales') ? 'Sales'
     : pageTitles[location.pathname]
     // Detail pages (/platform/support/:id, /platform/tenants/:id, /support/:id)
     // take their section's title rather than falling back to "ProfixBook".
@@ -294,7 +299,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   // Only show sections/items this role may access. A retail tenant also
   // loses Production and Raw Materials entirely (plan §1.3/§3.6) and gets
-  // "Finished Goods" relabelled to "Products" via src/retail/labels.
+  // "Finished Goods" relabelled to "Inventory" via src/retail/labels.
   const visibleSections = inAdminMode ? [] : navItems
     .map(sec => ({
       ...sec,
@@ -303,7 +308,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         .filter(it => canAccess(role, it.to) && (multi || !MULTI_BRANCH_ONLY.has(it.to)) && !(retail && MANUFACTURING_ONLY.has(it.to)))
         // Staff can't upgrade, so tools outside the plan are just noise for them.
         .filter(it => role === 'admin' || !ROUTE_FEATURE[it.to] || !lockFor(tenant, ROUTE_FEATURE[it.to]))
-        .map(it => it.to === '/finished-goods' ? { ...it, label: label(retail, it.label, 'Products') } : it),
+        .map(it => it.to === '/finished-goods' ? { ...it, label: label(retail, it.label, 'Inventory') }
+        : it.to === '/sales' ? { ...it, label: label(retail, it.label, 'Sales') } : it),
     }))
     .filter(sec => sec.items.length > 0);
 
@@ -336,6 +342,48 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   const palettePages: PalettePage[] = visibleSections.flatMap(sec => sec.items.map(it => ({ ...it, section: sec.section })));
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+  // A shop and a producer get different frames around the same pages: the
+  // shop a row of sections across the top, the producer a folding side menu
+  // in the order goods move. See shell/navGroups.
+  const shop = retail && !inAdminMode;
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-biz', shop ? 'retail' : 'maker');
+    return () => root.removeAttribute('data-biz');
+  }, [shop]);
+  const [rail, setRail] = useState(() => { try { return localStorage.getItem('pfb-rail') === '1'; } catch { return false; } });
+  const setRailSaved = (v: boolean) => { setRail(v); try { localStorage.setItem('pfb-rail', v ? '1' : '0'); } catch { /* private mode */ } };
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+
+  const entries: NavEntry[] = visibleSections.flatMap(sec => sec.items.map(it => {
+    const lock = ROUTE_FEATURE[it.to] ? lockFor(tenant, ROUTE_FEATURE[it.to]) : null;
+    return {
+      to: it.to, label: it.label, icon: it.icon,
+      badge: it.to === '/stock-alerts' ? alertCount : it.to === '/support' ? supportUnread : it.to === '/platform/support' ? adminWaiting : 0,
+      tag: lock ? <PlanTag lock={lock} /> : undefined,
+    };
+  }));
+  const platformGroups: NavGroup[] = isPlatformAdmin ? [
+    { key: 'platform', label: 'Platform', icon: ShieldCheck, paths: ['/platform/tenants', '/platform/payments', '/platform/support', '/platform'] },
+    ...(inAdminMode && tenant ? [{ key: 'mine', label: 'My business', icon: Home, paths: ['/dashboard'] }] : []),
+  ] : [];
+  const shopAll = fillGroups([...RETAIL_GROUPS, ...platformGroups], entries);
+  const makerGroups = fillGroups(inAdminMode ? platformGroups : [...MAKER_GROUPS, ...platformGroups], entries);
+  const canSell = entries.some(e => e.to === '/pos');
+  // The phone bar: the first places this person can open.
+  const barTabs = (shop
+    ? shopAll.filter(g => (canSell ? ['home', 'sales', 'inventory'] : ['home', 'inventory', 'buying', 'money']).includes(g.key)).slice(0, 4)
+        .map(g => ({ to: g.items[0].to, label: g.label, icon: g.icon, paths: g.paths, badge: g.key === 'inventory' ? alertCount : 0 }))
+    : [
+        { to: '/dashboard', label: 'Home', icon: LayoutDashboard, paths: ['/dashboard', '/assistant'] },
+        { to: '/production', label: 'Produce', icon: Factory, paths: ['/production', '/batches'] },
+        { to: '/finished-goods', label: 'Stock', icon: Package, paths: ['/finished-goods', '/inventory', '/stock-alerts', '/transfers', '/stock-movement'], badge: alertCount },
+        { to: '/sales', label: 'Sales', icon: ShoppingCart, paths: ['/sales', '/quotes', '/deliveries', '/pos', '/customers'] },
+      ].filter(t => entries.some(e => e.to === t.to)));
+  const onTill = location.pathname === '/pos';
+  // A shop's till needs the width, so the menu folds itself there.
+  const folded = rail || (shop && onTill);
 
   // A till-only cashier (migration 0054) gets the till and nothing else:
   // no sidebar, no menu, no settings. Just who they are, sync status and
@@ -375,7 +423,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <div><strong>Read-only right now.</strong> Ask your manager to sort out the account before selling.</div>
             </div>
           )}
-          {children}
+          <div className="page-under">{children}</div>
+          <div id="page-slot" />
         </main>
         <PageTour />
         {showSync && <PendingSyncPanel queue={queue} online={online} onClose={() => setShowSync(false)} />}
@@ -393,86 +442,78 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return (
-    <div className="app-shell">
-      <div className={`sidebar-scrim${drawerOpen ? ' show' : ''}`} onClick={() => setDrawerOpen(false)} />
-      <aside className={`sidebar${drawerOpen ? ' open' : ''}`}>
-        <div className="sidebar-logo">
-          {/* A business sees its own initial; the platform side (and an
-              account with no business) is ProfixBook itself. */}
-          {inAdminMode || !tenant
-            ? <BrandMark size={38} className="logo-mark" />
-            : <div className="logo-icon">{initial}</div>}
-          <div className="logo-text">
-            <div className="name">{tenantName}</div>
-            <div className="tagline">{inAdminMode ? 'Platform Admin' : (multi ? myBranchName : 'Powered by ProfixBook')}</div>
-          </div>
-        </div>
-
-        <nav className="sidebar-nav">
-          {visibleSections.map(({ section, items }) => (
-            <div className="nav-section" key={section}>
-              <div className="nav-label">{section}</div>
-              {items.map(({ to, label, icon: Icon }) => {
-                const lock = ROUTE_FEATURE[to] ? lockFor(tenant, ROUTE_FEATURE[to]) : null;
-                return (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={to === '/' || to === '/platform'}
-                  className={({ isActive }) => `nav-item${isActive ? ' active' : ''}${lock ? ' is-locked' : ''}`}
-                >
-                  <Icon size={16} />
-                  <span className="nav-item-text">{label}</span>
-                  {lock && <PlanTag lock={lock} tone="dark" />}
-                  {to === '/stock-alerts' && alertCount > 0 && (
-                    <span className="nav-badge">{alertCount}</span>
-                  )}
-                  {to === '/support' && supportUnread > 0 && (
-                    <span className="nav-badge" aria-label={`${supportUnread} new support ${supportUnread === 1 ? 'reply' : 'replies'}`}>{supportUnread}</span>
-                  )}
-                  {to === '/platform/support' && adminWaiting > 0 && (
-                    <span className="nav-badge" aria-label={`${adminWaiting} waiting on a reply`}>{adminWaiting}</span>
-                  )}
-                </NavLink>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        <div className="sidebar-footer">
-          <div className="user-info">
-            <div className="avatar">{userInitial}</div>
-            <div className="user-meta">
-              <div className="user-name">{userName}</div>
-              <div className="user-role">{inAdminMode ? 'Platform Admin' : (role ? roleLabels[role] : '')}</div>
-            </div>
-            <button className="signout-btn" onClick={handleSignOutClick} title="Sign out">
-              <LogOut size={16} />
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      <div className="main-content">
-        <header className="topbar">
-          <div className="topbar-left" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <button className="topbar-menu-btn" onClick={() => setDrawerOpen(true)} aria-label="Open menu">
-              <Menu size={20} />
-            </button>
-            <h2>{title}</h2>
-            <HelpButton />
-          </div>
-          <div className="topbar-right">
-            {!inAdminMode && (
+  const searchButton = !inAdminMode && (
               <button type="button" className="cmdk-trigger" onClick={() => setPaletteOpen(true)}
                       aria-label="Search pages, customers and products" aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
                 <Search size={16} aria-hidden="true" />
-                <span>Search or jump to…</span>
+                <span>{shop ? 'Search products, customers, pages' : 'Search or jump to…'}</span>
                 <kbd aria-hidden="true">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
               </button>
+  );
+
+  return (
+    <div className={`app-shell ${shop ? 'is-shop' : 'is-maker'}${folded ? ' is-rail' : ''}${onTill ? ' is-till' : ''}`}>
+      <a className="skip-link" href="#main">Skip to the page</a>
+      <>
+          <div className={`sidebar-scrim${drawerOpen ? ' show' : ''}`} onClick={() => setDrawerOpen(false)} />
+          <aside className={`sidebar${drawerOpen ? ' open' : ''}`}>
+            <div className="sidebar-logo">
+              {/* A business sees its own logo or initial; the platform side (and
+                  an account with no business) is ProfixBook itself. */}
+              {inAdminMode || !tenant
+                ? <BrandMark size={36} className="logo-mark" />
+                : tenant.logo_url ? <img src={tenant.logo_url} alt="" className="logo-img" /> : <div className="logo-icon">{initial}</div>}
+              <div className="logo-text">
+                <div className="name">{tenantName}</div>
+                <div className="tagline">{inAdminMode ? 'Platform Admin' : (multi ? myBranchName : 'ProfixBook')}</div>
+              </div>
+              {!(shop && onTill) && <button type="button" className="rail-btn" onClick={() => setRailSaved(!rail)} aria-label={rail ? 'Open the menu' : 'Fold the menu'} title={rail ? 'Open the menu' : 'Fold the menu'}>
+                {rail ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+              </button>}
+            </div>
+            {shop && canSell && (
+              <Link to="/pos" className={`side-sell${onTill ? ' is-on' : ''}`} title="Open till"><ScanBarcode size={20} aria-hidden="true" /><span>Open till</span></Link>
             )}
+            <SideNav groups={shop ? shopAll : makerGroups} rail={folded && !drawerOpen} direct={shop && onTill} onUnrail={() => setRailSaved(false)} />
+            <div className="sidebar-footer">
+              <div className="user-info">
+                <div className="avatar">{userInitial}</div>
+                <div className="user-meta">
+                  <div className="user-name">{userName}</div>
+                  <div className="user-role">{inAdminMode ? 'Platform Admin' : (role ? roleLabels[role] : '')}</div>
+                </div>
+                <button className="signout-btn" onClick={handleSignOutClick} title="Sign out" aria-label="Sign out">
+                  <LogOut size={16} />
+                </button>
+              </div>
+            </div>
+          </aside>
+      </>
+
+
+      <div className="main-content">
+        <header className="topbar">
+          <div className="topbar-left">
+            {shop ? (
+              <>
+                <Link to="/dashboard" className="shop-brand" aria-label={`${tenantName}, home`}>
+                  {tenant?.logo_url ? <img src={tenant.logo_url} alt="" /> : <span className="shop-mark">{initial}</span>}
+                  <span className="shop-name">{tenantName}</span>
+                </Link>
+                {onTill ? <h2 className="till-title">Till</h2> : searchButton}
+              </>
+            ) : (
+              <>
+                <button className="topbar-menu-btn" onClick={() => setDrawerOpen(true)} aria-label="Open menu">
+                  <Menu size={20} />
+                </button>
+                <h2>{title}</h2>
+                <HelpButton />
+              </>
+            )}
+          </div>
+          <div className="topbar-right">
+            {!shop && searchButton}
             {(!online || pendingCount > 0 || failedCount > 0) && (
               <button
                 onClick={() => setShowSync(true)}
@@ -642,8 +683,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
+            {shop && <HelpButton />}
+
             {/* Settings */}
-            {canAccess(role, '/settings') && (
+            {!shop && canAccess(role, '/settings') && (
               <button className="icon-btn" onClick={() => navigate('/settings')} aria-label="Settings" title="Settings">
                 <SettingsIcon size={18} />
               </button>
@@ -651,12 +694,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="page-content">
+        <main className="page-content" id="main">
           {!acct.live && (
             <div className="alert alert-warning" style={{ alignItems: 'flex-start', gap: 10, marginBottom: '1rem' }}>
               <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong>Read-only — nothing can be saved right now.</strong>
+                <strong>Read-only. Nothing can be saved right now.</strong>
                 <div style={{ fontSize: '0.85rem', marginTop: 2 }}>{acct.message}</div>
               </div>
               {canAccess(role, '/settings') && (
@@ -674,10 +717,18 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           )}
-          {children}
+          <div className="page-under">{children}</div>
+          <div id="page-slot" />
         </main>
         <PageTour />
       </div>
+
+      {!inAdminMode && !onTill && barTabs.length > 1 && (
+        <PhoneBar tabs={barTabs} sell={shop && canSell} onMenu={() => setDrawerOpen(o => !o)} menuOpen={drawerOpen} />
+      )}
+      {shop && drawerOpen && (
+        <ShopMenu groups={shopAll} name={tenantName} who={`${userName}${role ? ` · ${roleLabels[role]}` : ''}`} onClose={closeDrawer} onSignOut={handleSignOutClick} />
+      )}
 
       <CommandPalette role={role} retail={retail} pages={palettePages} tenant={tenant} open={paletteOpen && !inAdminMode} onClose={() => setPaletteOpen(false)} />
       {showSync && <PendingSyncPanel queue={queue} online={online} onClose={() => setShowSync(false)} />}

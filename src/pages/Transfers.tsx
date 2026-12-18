@@ -87,8 +87,8 @@ export default function Transfers() {
   const columns: Column<StockTransfer>[] = [
     { key: 'created_at', header: 'Date', value: t => t.created_at,
       render: t => new Date(t.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) },
-    { key: 'item', header: 'Item', value: t => itemName.get(t.product_id)?.name ?? '—',
-      render: t => <strong>{itemName.get(t.product_id)?.name ?? '—'}</strong> },
+    { key: 'item', header: 'Item', value: t => itemName.get(t.product_id)?.name ?? 'Not set',
+      render: t => <strong>{itemName.get(t.product_id)?.name ?? 'Not set'}</strong> },
     { key: 'qty', header: 'Qty', align: 'right', value: t => Number(t.qty),
       render: t => `${Number(t.qty).toLocaleString()} ${itemName.get(t.product_id)?.unit ?? ''}` },
     { key: 'route', header: 'From → To', value: t => `${nameOf(t.from_branch_id)} → ${nameOf(t.to_branch_id)}`,
@@ -97,7 +97,7 @@ export default function Transfers() {
       </span> },
     { key: 'total_cost', header: 'Value at cost', align: 'right', value: t => Number(t.total_cost),
       render: t => fmt(Number(t.total_cost)) },
-    { key: 'note', header: 'Note', value: t => t.note ?? '', render: t => t.note ?? '—' },
+    { key: 'note', header: 'Note', value: t => t.note ?? '', render: t => t.note ?? 'Not set' },
   ];
 
   if (branchesLoading) return <Loading label="Loading branches…" />;
@@ -164,7 +164,7 @@ export default function Transfers() {
                   <option value="">{options.length ? 'Choose an item…' : `Nothing in stock at ${nameOf(fromId)}`}</option>
                   {options.map(i => (
                     <option key={i.id} value={i.id}>
-                      {i.name} — {(availHere.get(i.id) ?? 0).toLocaleString()} {i.unit ?? ''} here
+                      {i.name}, {(availHere.get(i.id) ?? 0).toLocaleString()} {i.unit ?? ''} here
                     </option>
                   ))}
                 </select>

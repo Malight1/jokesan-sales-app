@@ -212,7 +212,7 @@ export default function Production() {
       />
 
       {showModal && (
-        <Modal onClose={() => setShowModal(false)}>
+        <Modal onClose={() => setShowModal(false)} page="form">
             <div className="modal-header">
               <h2>New production run</h2>
               <button className="close-btn" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button>
@@ -381,7 +381,7 @@ function BatchLabelsModal({ product, batch, qty, onClose }: {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', fontSize: '0.85rem', marginBottom: '1rem' }}>
           <div><span style={{ color: '#94a3b8' }}>Product</span><br /><strong>{product.name}</strong></div>
           <div><span style={{ color: '#94a3b8' }}>Batch</span><br /><strong>{batch?.batch_no ?? ''}</strong></div>
-          <div><span style={{ color: '#94a3b8' }}>MFD</span><br /><strong>{labelMonth(batch?.mfg_date) || '—'}</strong></div>
+          <div><span style={{ color: '#94a3b8' }}>MFD</span><br /><strong>{labelMonth(batch?.mfg_date) || 'Not set'}</strong></div>
           <div><span style={{ color: '#94a3b8' }}>EXP</span><br /><strong>{labelMonth(batch?.expiry_date) || 'Not set'}</strong></div>
         </div>
         {!product.nafdac_no && (
@@ -414,9 +414,9 @@ function ProductionDetail({ id, onClose, productName, materialName }: {
   const { data, loading, error } = useQuery<any>(() => productionApi.detail(id), [id]);
 
   return (
-    <Modal onClose={onClose}>
+    <Modal onClose={onClose} page="view">
         <div className="modal-header">
-          <h2>Production Detail</h2>
+          <h2>{data ? productName(data.finished_good_id) : 'Production run'}</h2>
           <button className="close-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="modal-body">
@@ -424,33 +424,32 @@ function ProductionDetail({ id, onClose, productName, materialName }: {
           {error && <ErrorState message={error} />}
           {data && (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.85rem' }}>
-                <div><span style={{ color: '#94a3b8' }}>Date</span><br /><strong>{data.production_date}</strong></div>
-                <div><span style={{ color: '#94a3b8' }}>Product</span><br /><strong>{productName(data.finished_good_id)}</strong></div>
-                <div><span style={{ color: '#94a3b8' }}>Batch</span><br /><strong>{data.batch_no ?? ''}</strong></div>
-                <div><span style={{ color: '#94a3b8' }}>Expires</span><br /><strong>{data.expiry_date ? longDate(data.expiry_date) : '—'}</strong></div>
-                <div><span style={{ color: '#94a3b8' }}>Qty Produced</span><br /><strong>{Number(data.qty_produced).toLocaleString()}</strong></div>
-                <div><span style={{ color: '#94a3b8' }}>Unit Cost</span><br /><strong>{fmt(data.unit_cost)}</strong></div>
-              </div>
-              <h3 style={{ fontSize: '0.9rem', marginBottom: '0.5rem' }}>Materials Consumed (FIFO)</h3>
-              <table style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ textAlign: 'left', color: '#64748b' }}><th>Material</th><th>Qty</th><th>Batch Cost</th><th>Line Cost</th></tr>
-                </thead>
+              <dl className="run-facts">
+                <div><dt>Made on</dt><dd>{longDate(data.production_date)}</dd></div>
+                <div><dt>How many</dt><dd>{Number(data.qty_produced).toLocaleString()}</dd></div>
+                <div><dt>Cost each</dt><dd>{fmt(data.unit_cost)}</dd></div>
+                <div><dt>Batch</dt><dd>{data.batch_no || 'No number'}</dd></div>
+                <div><dt>Expires</dt><dd>{data.expiry_date ? longDate(data.expiry_date) : 'Not set'}</dd></div>
+              </dl>
+              <h3 className="run-title">What went into it</h3>
+              <table className="run-table">
+                <thead><tr><th>Material</th><th>Used</th><th>Cost each</th><th>Cost</th></tr></thead>
                 <tbody>
                   {data.production_consumption?.map((c: any) => (
-                    <tr key={c.id} style={{ borderTop: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '0.4rem 0' }}>{materialName(c.material_id)}</td>
+                    <tr key={c.id}>
+                      <td>{materialName(c.material_id)}</td>
                       <td>{Number(c.qty).toLocaleString()}</td>
                       <td>{fmt(c.cost_price)}</td>
                       <td>{fmt(c.qty * c.cost_price)}</td>
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr><th colSpan={3}>Materials</th><td>{fmt(data.material_cost)}</td></tr>
+                  <tr><th colSpan={3}>Other costs</th><td>{fmt(data.expenses)}</td></tr>
+                  <tr className="is-total"><th colSpan={3}>Total cost</th><td>{fmt(data.total_cost)}</td></tr>
+                </tfoot>
               </table>
-              <div style={{ textAlign: 'right', marginTop: '0.75rem', fontSize: '0.85rem' }}>
-                Materials: <strong>{fmt(data.material_cost)}</strong> · Expenses: <strong>{fmt(data.expenses)}</strong> · Total: <strong>{fmt(data.total_cost)}</strong>
-              </div>
             </>
           )}
         </div>

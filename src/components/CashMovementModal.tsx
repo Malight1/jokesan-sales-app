@@ -62,20 +62,20 @@ export default function CashMovementModal({ onClose, onDone }: { onClose: () => 
   }
 
   return (
-    <Modal onClose={onClose} maxWidth={360}>
-      <div className="modal-header"><h2>Cash movement</h2></div>
+    <Modal onClose={onClose} maxWidth={420}>
+      <div className="modal-header"><h2>Cash in or out of the till</h2></div>
       <div className="modal-body">
         {error && <ErrorState message={error} />}
         <div className="form-group">
-          <label>Kind</label>
+          <label>Which way?</label>
           <div className="till-kind-toggle">
-            <button type="button" className={kind === 'pay_in' ? 'active' : ''} onClick={() => setKind('pay_in')}>Pay in</button>
-            <button type="button" className={kind === 'pay_out' ? 'active' : ''} onClick={() => setKind('pay_out')}>Pay out</button>
+            <button type="button" className={kind === 'pay_in' ? 'active' : ''} onClick={() => setKind('pay_in')}>Cash in</button>
+            <button type="button" className={kind === 'pay_out' ? 'active' : ''} onClick={() => setKind('pay_out')}>Cash out</button>
           </div>
         </div>
         <div className="form-group">
-          <label>Amount</label>
-          <NumberInput value={amount} onChange={setAmount} autoFocus />
+          <label htmlFor="cm-amount">Amount</label>
+          <NumberInput id="cm-amount" value={amount} onChange={setAmount} autoFocus />
         </div>
         {kind === 'pay_out' && (
           <div className="form-group">
@@ -101,7 +101,7 @@ export default function CashMovementModal({ onClose, onDone }: { onClose: () => 
       <div className="modal-footer">
         <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
         <button type="button" className="btn-primary" disabled={pending} onClick={() => submit()}>
-          {pending ? 'Saving…' : kind === 'pay_in' ? 'Pay in' : 'Pay out'}
+          {pending ? 'Saving…' : kind === 'pay_in' ? 'Record cash in' : 'Record cash out'}
         </button>
       </div>
     </Modal>

@@ -37,7 +37,7 @@ export default function ProductUnitsSection({ productKind, productId, baseUnitLa
   const remove = async (u: ProductUnit) => {
     const res = await removeMut.mutate(u.id);
     if (res !== null) { toast.success(`${u.name} removed.`); refetch(); }
-    else toast.error(removeMut.error ?? 'Could not remove it — it may already be used on a sale or purchase.');
+    else toast.error(removeMut.error ?? 'Could not remove it. It may already be used on a sale or purchase.');
   };
 
   return (
@@ -45,7 +45,7 @@ export default function ProductUnitsSection({ productKind, productId, baseUnitLa
       <hr className="divider" />
       <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569', marginBottom: '0.5rem' }}>Units</p>
       <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginBottom: '0.6rem' }}>
-        Sell or buy this in bigger units — e.g. a "Carton" of 12 {baseUnitLabel || 'units'}. Price always stays per {baseUnitLabel || 'base unit'}.
+        Sell or buy this in bigger units, such as a "Carton" of 12 {baseUnitLabel || 'units'}. Price always stays per {baseUnitLabel || 'base unit'}.
       </p>
       {!loading && (units ?? []).length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginBottom: '0.6rem' }}>

@@ -14,7 +14,7 @@ export default function DeadStockList({ d }: { d: DashboardSummary }) {
     <section className="rt-panel" aria-labelledby="rt-deadstock-title">
       <header className="rt-panel-head">
         <div>
-          <h3 id="rt-deadstock-title">Sitting on the shelf</h3>
+          <h2 id="rt-deadstock-title">Sitting on the shelf</h2>
           <p className="rt-panel-sub">Hasn't sold in the last {days} days</p>
         </div>
       </header>

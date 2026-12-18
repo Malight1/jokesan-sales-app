@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
 import { auditLog, team, AuditLogEntry, TeamMember } from '../lib/api';
 import { useQuery } from '../lib/hooks';
 import DataTable, { Column } from '../components/DataTable';
@@ -9,20 +8,43 @@ const endOfYear = (y: number) => `${y}-12-31`;
 const todayStr = () => new Date().toISOString().split('T')[0];
 const daysAgoStr = (n: number) => new Date(Date.now() - n * 86400000).toISOString().split('T')[0];
 
-function formatMeta(meta: Record<string, any> | null): string {
-  if (!meta || Object.keys(meta).length === 0) return '—';
-  return Object.entries(meta).map(([k, v]) => {
-    const label = k.replace(/_/g, ' ');
-    if (v && typeof v === 'object' && !Array.isArray(v) && ('from' in v || 'to' in v)) {
-      const show = (x: any) => x === null || x === undefined ? '—' : (typeof x === 'object' ? JSON.stringify(x) : String(x));
-      return `${label}: ${show(v.from)} → ${show(v.to)}`;
-    }
-    return `${label}: ${typeof v === 'object' ? JSON.stringify(v) : v}`;
-  }).join(' · ');
+const sentence = (t: string) => { const s = t.replace(/[._]/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+const MONEY = /price|amount|total|cost|discount|value|balance|variance|limit|cash/i;
+const BARE = new Set(['name', 'doc_no', 'customer', 'supplier', 'product']);   // the thing itself: no label needed
+
+// What changed, in words the owner uses: "Kings Oil 1L, \u20a63,400 to \u20a63,600",
+// not "name: Kings Oil 1L, from: 3400, to: 3600".
+function formatMeta(meta: Record<string, any> | null, action = ''): string {
+  if (!meta) return '';
+  const show = (v: any, key: string): string => {
+    if (v === null || v === undefined || v === '') return 'nothing';
+    if (typeof v === 'boolean') return v ? 'yes' : 'no';
+    if (Array.isArray(v)) return v.map(x => show(x, key)).join(', ');
+    if (typeof v === 'object') return 'from' in v || 'to' in v || 'old' in v || 'new' in v
+      ? `${show(v.from ?? v.old, key)} to ${show(v.to ?? v.new, key)}`
+      : Object.entries(v).map(([k, x]) => `${sentence(k).toLowerCase()} ${show(x, k)}`).join(', ');
+    const n = Number(v);
+    if (MONEY.test(key) && typeof v !== 'string' && Number.isFinite(n)) return `${n < 0 ? '-' : ''}\u20a6${Math.abs(n).toLocaleString('en-NG')}`;
+    if (typeof v === 'number') return v.toLocaleString('en-NG');
+    return /^[a-z]+(_[a-z]+)+$/.test(v) ? sentence(v) : String(v);
+  };
+  const rest = { ...meta }, out: string[] = [];
+  for (const k of Object.keys(rest)) if (BARE.has(k)) { out.push(show(rest[k], k)); delete rest[k]; }
+  const pair = ['from', 'to'].every(k => k in rest) ? ['from', 'to'] : ['old', 'new'].every(k => k in rest) ? ['old', 'new'] : null;
+  if (pair) { out.push(`${show(rest[pair[0]], action)} to ${show(rest[pair[1]], action)}`); delete rest[pair[0]]; delete rest[pair[1]]; }
+  for (const [k, v] of Object.entries(rest)) {
+    if (/(^|_)id$/.test(k)) continue;                       // a row id means nothing to a person
+    out.push(k === 'field' || k === 'to' ? show(v, k) : `${sentence(k)}: ${show(v, k)}`);
+  }
+  return out.join(', ');
 }
 
-const prettyEntity = (e: string | null) => e ? e.replace(/_/g, ' ') : '—';
-const prettyAction = (a: string) => a.replace(/_/g, ' ');
+const NICE: Record<string, string> = { finished_goods: 'Product', raw_materials: 'Material', sales_orders: 'Sale', profiles: 'Team member', tenants: 'Business settings', purchase_orders: 'Purchase', production_runs: 'Production' };
+const prettyEntity = (e: string | null) => e ? (NICE[e] ?? sentence(e)) : '';
+const DID: Record<string, string> = { price_change: 'Changed a price', sale_void: 'Cancelled a sale', discount_override: 'Approved a discount', role_change: 'Changed a role', stock_adjustment: 'Adjusted stock', settings_update: 'Changed settings', below_cost_sale: 'Sold below cost' };
+const prettyAction = (a: string) => DID[a] ?? sentence(a);
+const when = (d: string) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const day = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Audit() {
   const year = new Date().getFullYear();
@@ -42,14 +64,12 @@ export default function Audit() {
 
   const columns: Column<AuditLogEntry>[] = [
     { key: 'created_at', header: 'Date', value: r => r.created_at,
-      render: r => <span style={{ whiteSpace: 'nowrap' }}>{new Date(r.created_at).toLocaleString()}</span> },
-    { key: 'user', header: 'User', value: r => userName(r.user_id) },
-    { key: 'action', header: 'Action', value: r => prettyAction(r.action),
-      render: r => <span className="badge-gray">{prettyAction(r.action)}</span> },
-    { key: 'entity', header: 'Entity', value: r => prettyEntity(r.entity) },
-    { key: 'entity_id', header: 'Reference', value: r => r.entity_id ?? '',
-      render: r => <code style={{ fontSize: '0.78rem' }}>{r.entity_id ?? '—'}</code> },
-    { key: 'meta', header: 'Details', value: r => formatMeta(r.meta), sortable: false },
+      render: r => <span style={{ whiteSpace: 'nowrap' }}>{when(r.created_at)}</span> },
+    { key: 'user', header: 'Who', value: r => userName(r.user_id) },
+    { key: 'action', header: 'What they did', value: r => prettyAction(r.action),
+      render: r => <strong>{prettyAction(r.action)}</strong> },
+    { key: 'entity', header: 'On', value: r => prettyEntity(r.entity) },
+    { key: 'meta', header: 'Details', value: r => formatMeta(r.meta, r.action), sortable: false },
   ];
 
   return (
@@ -57,29 +77,20 @@ export default function Audit() {
       <div className="page-header">
         <div className="page-title">
           <h1>Audit Log</h1>
-          <p>{rows ? `${rows.length} events between ${from} and ${to}` : ' '}</p>
+          <p>{rows ? `${rows.length} ${rows.length === 1 ? 'event' : 'events'}, ${day(from)} to ${day(to)}. Nothing here can be edited or deleted.` : ' '}</p>
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: '1.25rem', display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
-        <ShieldCheck size={16} color="#2563eb" style={{ flexShrink: 0 }} />
-        <p style={{ fontSize: '0.82rem', color: '#64748b', margin: 0 }}>
-          Every void, return, discount override, shift variance, batch write-off/recall, role change, business
-          setting, branch, lookup and price edit is recorded here automatically. Records are never deleted —
-          this satisfies the six-year statutory record-keeping requirement.
-        </p>
-      </div>
-
-      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+      <div className="al-range">
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label>From</label>
-          <input type="date" value={from} onChange={e => setFrom(e.target.value)} />
+          <label htmlFor="al-from">From</label>
+          <input id="al-from" type="date" value={from} onChange={e => setFrom(e.target.value)} />
         </div>
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label>To</label>
-          <input type="date" value={to} onChange={e => setTo(e.target.value)} />
+          <label htmlFor="al-to">To</label>
+          <input id="al-to" type="date" value={to} onChange={e => setTo(e.target.value)} />
         </div>
-        <div style={{ display: 'flex', gap: '0.4rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
           <button type="button" className="btn-secondary btn-sm" onClick={() => { setFrom(daysAgoStr(30)); setTo(todayStr()); }}>Last 30 days</button>
           <button type="button" className="btn-secondary btn-sm" onClick={() => { setFrom(startOfYear(year)); setTo(todayStr()); }}>This year</button>
           <button type="button" className="btn-secondary btn-sm" onClick={() => { setFrom(startOfYear(year - 1)); setTo(endOfYear(year - 1)); }}>{year - 1}</button>
@@ -94,8 +105,14 @@ export default function Audit() {
         error={error}
         onRetry={refetch}
         getRowKey={r => r.id}
-        searchKeys={[r => prettyAction(r.action), r => prettyEntity(r.entity), r => r.entity_id ?? '', r => userName(r.user_id), r => formatMeta(r.meta)]}
+        searchKeys={[r => prettyAction(r.action), r => prettyEntity(r.entity), r => r.entity_id ?? '', r => userName(r.user_id), r => formatMeta(r.meta, r.action)]}
         searchPlaceholder="Search the audit log…"
+        mobileRow={r => (
+          <>
+            <span className="dt-m-main"><strong>{prettyAction(r.action)}</strong><small>{formatMeta(r.meta, r.action) || prettyEntity(r.entity)}</small></span>
+            <span className="dt-m-side"><small>{userName(r.user_id)}</small><small>{when(r.created_at)}</small></span>
+          </>
+        )}
         exportName={`audit-log-${from}-to-${to}`}
         exportTitle="Audit Log"
         emptyMessage="No audit events in this range."

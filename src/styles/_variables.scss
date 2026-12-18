@@ -37,13 +37,15 @@ $sidebar-bg: #0b1220;
 $sidebar-hover: rgba(255, 255, 255, 0.06);
 
 // Layout
-$sidebar-width: 244px;
-$header-height: 62px;
+$sidebar-width: 256px;
+$header-height: var(--header-h);   // set per business type in global.scss
 
+// Corner sizes are live CSS variables (global.scss) so a shop and a factory
+// each get their own shape from the same components.
 // Radius scale (SHAPE LOCK — use these, nothing else)
-$radius-sm: 6px;   // inputs, small controls, badges' host chips
-$radius: 8px;      // buttons
-$radius-lg: 12px;  // cards, modals, tiles
+$radius-sm: var(--r-sm);   // inputs, small controls, badges' host chips
+$radius: var(--r);      // buttons
+$radius-lg: var(--r-lg);  // cards, modals, tiles
 $radius-full: 999px; // pills, avatars, icon buttons
 // legacy aliases (kept so existing references keep working)
 $border-radius: $radius;

@@ -50,6 +50,7 @@ interface Props<T> {
   exportBusiness?: string | false;
   pageSize?: number;
   emptyMessage?: string;
+  emptyAction?: React.ReactNode;                // the button that gets this list started
   toolbarExtra?: React.ReactNode;
   // Clicking a row (anywhere but its buttons and links) opens it. The row
   // is keyboard-reachable too, and rowLabel names it for screen readers.
@@ -62,12 +63,32 @@ interface Props<T> {
   mobileRow?: (row: T) => React.ReactNode;
 }
 
+// Rows per page. One choice, remembered on this device for every list.
+const SIZES = [20, 50, 100, 200];
+const SIZE_KEY = 'pfb-rows-per-page';
+const savedSize = () => {
+  try { const n = Number(localStorage.getItem(SIZE_KEY)); return SIZES.includes(n) ? n : SIZES[0]; } catch { return SIZES[0]; }
+};
+// 1 … 4 5 6 … 20: first, last, and the pages around the current one.
+export function pageList(page: number, total: number): (number | 'gap')[] {
+  const keep = [1, page - 1, page, page + 1, total].filter(n => n >= 1 && n <= total);
+  const nums = Array.from(new Set(keep)).sort((a, b) => a - b);
+  const out: (number | 'gap')[] = [];
+  nums.forEach((n, i) => {
+    const prev = nums[i - 1];
+    if (prev && n - prev === 2) out.push(n - 1);
+    else if (prev && n - prev > 2) out.push('gap');
+    out.push(n);
+  });
+  return out;
+}
+
 const val = <T,>(col: Column<T>, row: T): any => (col.value ? col.value(row) : (row as any)[col.key]);
 
 export default function DataTable<T>({
   columns, rows, getRowKey, loading, error, onRetry,
   searchKeys, searchPlaceholder = 'Search…', rowActions, exportName, exportTitle, exportSubtitle, exportBusiness,
-  pageSize = 15, emptyMessage = 'Nothing here yet.', toolbarExtra, onRowClick, rowLabel, views, mobileRow,
+  pageSize: fixedSize, emptyMessage = 'Nothing here yet.', emptyAction, toolbarExtra, onRowClick, rowLabel, views, mobileRow,
 }: Props<T>) {
   const { tenant } = useAuth();
   const [search, setSearch] = useState('');
@@ -75,7 +96,10 @@ export default function DataTable<T>({
   useFindFromUrl(setSearch, !!searchKeys?.length);
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
-  const [page, setPage] = useState(1);
+  const [wantPage, setPage] = useState(1);
+  const [chosenSize, setChosenSize] = useState(savedSize);
+  const pageSize = fixedSize ?? chosenSize;
+  const topRef = useRef<HTMLDivElement>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
   // The row-actions dropdown renders in a portal at document.body, positioned
@@ -147,6 +171,19 @@ export default function DataTable<T>({
   }, [rows, search, searchKeys, sortKey, sortDir, columns]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  // A filter can leave fewer pages than the one being looked at.
+  const page = Math.min(wantPage, totalPages);
+  const goTo = (n: number) => {
+    setPage(n);
+    const top = topRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) window.scrollTo({ top: window.scrollY + top - 90, behavior: 'auto' });
+  };
+  const pickSize = (n: number) => {
+    // Stay on the rows being looked at, not just the page number.
+    setPage(Math.floor(((page - 1) * pageSize) / n) + 1);
+    setChosenSize(n);
+    try { localStorage.setItem(SIZE_KEY, String(n)); } catch { /* private mode */ }
+  };
   const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   const toggleSort = (col: Column<T>) => {
@@ -186,21 +223,21 @@ export default function DataTable<T>({
   if (error) return <ErrorState message={error} onRetry={onRetry} />;
 
   return (
-    <div className="data-table">
+    <div className="data-table" ref={topRef}>
       {views}
       <div className="dt-toolbar">
         {searchKeys?.length ? (
           <div className="dt-search">
             <Search size={15} />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder={searchPlaceholder} />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder={searchPlaceholder} aria-label={searchPlaceholder.replace('…', '')} />
           </div>
         ) : <div />}
         <div className="dt-toolbar-right">
           {toolbarExtra}
           {exportName && (rows?.length ?? 0) > 0 && (
             <div className="dt-export" ref={exportRef}>
-              <button className="btn-secondary btn-sm" onClick={() => setExportOpen(o => !o)}>
-                <Download size={14} /> Export
+              <button type="button" className="btn-secondary btn-sm" aria-label="Export this list" aria-expanded={exportOpen} onClick={() => setExportOpen(o => !o)}>
+                <Download size={14} /> <span>Export</span>
               </button>
               {exportOpen && (
                 <div className="dt-export-menu">
@@ -215,7 +252,7 @@ export default function DataTable<T>({
       </div>
 
       {filtered.length === 0 ? (
-        <Empty message={search ? 'No matches for your search.' : emptyMessage} />
+        <Empty message={search ? 'No matches for your search.' : emptyMessage} action={search ? undefined : emptyAction} />
       ) : (
         <>
           <div className={`table-wrapper${mobileRow ? ' has-mlist' : ''}`}>
@@ -250,7 +287,7 @@ export default function DataTable<T>({
                       } : undefined}>
                     {columns.map(col => (
                       <td key={col.key} data-label={col.header} className={col.align ? 'align-' + col.align : ''}>
-                        {col.render ? col.render(row) : String(val(col, row) ?? '—')}
+                        {col.render ? col.render(row) : String(val(col, row) ?? 'Not set')}
                       </td>
                     ))}
                     {rowActions?.length ? (
@@ -324,15 +361,28 @@ export default function DataTable<T>({
           })()}
 
           <div className="dt-footer">
-            <span className="dt-count">
-              {filtered.length} record{filtered.length !== 1 ? 's' : ''}
-              {filtered.length > pageSize && ` · page ${page} of ${totalPages}`}
+            <span className="dt-count" aria-live="polite">
+              {totalPages > 1
+                ? <>Showing <b>{((page - 1) * pageSize + 1).toLocaleString()}</b> to <b>{Math.min(page * pageSize, filtered.length).toLocaleString()}</b> of <b>{filtered.length.toLocaleString()}</b></>
+                : <><b>{filtered.length.toLocaleString()}</b> {filtered.length === 1 ? 'record' : 'records'}</>}
             </span>
+            {!fixedSize && filtered.length > SIZES[0] && (
+              <label className="dt-size">
+                <span>Rows per page</span>
+                <select value={pageSize} onChange={e => pickSize(Number(e.target.value))}>
+                  {SIZES.map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            )}
             {totalPages > 1 && (
-              <div className="dt-pager">
-                <button disabled={page === 1} onClick={() => setPage(p => p - 1)} data-tooltip="Previous page" aria-label="Previous page"><ChevronLeft size={15} /></button>
-                <button disabled={page === totalPages} onClick={() => setPage(p => p + 1)} data-tooltip="Next page" aria-label="Next page"><ChevronRight size={15} /></button>
-              </div>
+              <nav className="dt-pager" aria-label="Pages">
+                <button type="button" disabled={page === 1} onClick={() => goTo(page - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button>
+                {pageList(page, totalPages).map((n, i) => n === 'gap'
+                  ? <span key={`g${i}`} className="dt-gap" aria-hidden="true">…</span>
+                  : <button type="button" key={n} className={`dt-page${n === page ? ' is-on' : ''}`} onClick={() => goTo(n)}
+                            aria-label={`Page ${n}`} aria-current={n === page ? 'page' : undefined}>{n.toLocaleString()}</button>)}
+                <button type="button" disabled={page === totalPages} onClick={() => goTo(page + 1)} aria-label="Next page"><ChevronRight size={16} /></button>
+              </nav>
             )}
           </div>
         </>

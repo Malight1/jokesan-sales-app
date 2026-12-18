@@ -4,197 +4,13 @@
 .app-shell {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
-// ── Sidebar ──────────────────────────────────────────
-.sidebar {
-  width: $sidebar-width;
-  background: $sidebar-bg;
-  color: $white;
-  display: flex;
-  flex-direction: column;
-  position: fixed;
-  top: 0;
-  left: 0;
-  height: 100vh;
-  height: 100dvh; // phones: the visible height, so the footer isn't under the browser bar
-  z-index: $z-sidebar;
-  overflow-y: auto;
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-
-  // slim scrollbar
-  &::-webkit-scrollbar { width: 6px; }
-  &::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 3px; }
-
-  &-logo {
-    @include flex(center, flex-start, 0.7rem);
-    padding: 1.15rem 1.15rem 1rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-
-    .logo-icon {
-      width: 38px;
-      height: 38px;
-      background: linear-gradient(135deg, $primary, $primary-darker);
-      border-radius: $radius;
-      @include flex(center, center);
-      font-weight: 800;
-      font-size: $font-size-base;
-      flex-shrink: 0;
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
-    }
-
-    .logo-mark { flex-shrink: 0; }
-
-    .logo-text {
-      .name { font-weight: 700; font-size: $font-size-base; line-height: 1.15; letter-spacing: -0.01em; }
-      .tagline { font-size: $font-size-xs; color: $gray-500; }
-    }
-  }
-
-  &-nav {
-    flex: 1;
-    padding: 0.75rem 0.7rem;
-
-    .nav-section {
-      margin-bottom: 1.35rem;
-
-      .nav-label {
-        font-size: 0.65rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.09em;
-        color: $gray-600;
-        padding: 0 0.6rem;
-        margin-bottom: 0.4rem;
-      }
-    }
-
-    .nav-item {
-      @include flex(center, flex-start, 0.7rem);
-      position: relative;
-      padding: 0.55rem 0.75rem;
-      border-radius: $radius;
-      font-size: $font-size-sm;
-      font-weight: 500;
-      color: $gray-400;
-      text-decoration: none;
-      transition: $transition;
-      margin-bottom: 2px;
-      cursor: pointer;
-
-      svg { flex-shrink: 0; width: 17px; height: 17px; transition: $transition; }
-
-      &:hover {
-        background: $sidebar-hover;
-        color: $white;
-      }
-
-      &.active {
-        background: linear-gradient(90deg, rgba(37, 99, 235, 0.22), rgba(37, 99, 235, 0.10));
-        color: $white;
-        font-weight: 600;
-
-        // accent bar on the left
-        &::before {
-          content: '';
-          position: absolute;
-          left: -0.7rem;
-          top: 50%;
-          transform: translateY(-50%);
-          width: 3px;
-          height: 20px;
-          background: $primary;
-          border-radius: 0 3px 3px 0;
-        }
-        svg { color: #93c5fd; }
-      }
-
-      .nav-item-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .plan-tag { padding: 0.08rem 0.38rem; font-size: 0.62rem; gap: 0; svg { display: none; } }
-      // On a higher plan: still findable, visibly quieter.
-      &.is-locked:not(.active) { color: rgba(148, 163, 184, 0.78); svg:not(.plan-tag svg) { opacity: 0.7; } }
-      &.is-locked:hover .plan-tag.is-dark { background: rgba(255, 255, 255, 0.14); color: $white; }
-
-      &:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.6); }
-
-      .nav-badge {
-        margin-left: auto;
-        background: $danger;
-        color: $white;
-        font-size: 0.6rem;
-        font-weight: 700;
-        padding: 0.08rem 0.4rem;
-        border-radius: $radius-full;
-        min-width: 18px;
-        text-align: center;
-        line-height: 1.55;
-      }
-    }
-  }
-
-  &-footer {
-    padding: 0.7rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
-    // Stays at the bottom of the sidebar even when the menu is long, so
-    // Sign out never needs scrolling to find.
-    position: sticky;
-    bottom: 0;
-    margin-top: auto;
-    background: $sidebar-bg;
-
-    .user-info {
-      @include flex(center, flex-start, 0.6rem);
-      padding: 0.5rem 0.55rem;
-      border-radius: $radius;
-      transition: $transition;
-      &:hover { background: $sidebar-hover; }
-
-      .avatar {
-        width: 34px;
-        height: 34px;
-        background: linear-gradient(135deg, $primary, $primary-darker);
-        border-radius: $radius-full;
-        @include flex(center, center);
-        font-size: $font-size-xs;
-        font-weight: 700;
-        flex-shrink: 0;
-      }
-
-      .user-meta {
-        flex: 1;
-        min-width: 0;
-
-        .user-name {
-          font-size: $font-size-sm;
-          font-weight: 600;
-          color: $gray-100;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .user-role { font-size: $font-size-xs; color: $gray-500; }
-      }
-
-      .signout-btn {
-        @include flex(center, center);
-        background: none;
-        border: none;
-        color: $gray-400;
-        cursor: pointer;
-        padding: 0.4rem;
-        border-radius: $radius-sm;
-        flex-shrink: 0;
-        transition: $transition;
-        &:hover { background: rgba(255, 255, 255, 0.1); color: $white; }
-        &:focus-visible { box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.6); }
-      }
-    }
-  }
-}
+// The producer's side menu is in maker.scss, the shop's top menu in shop.scss.
 
 // ── Main content ──────────────────────────────────────
 .main-content {
-  margin-left: $sidebar-width;
   flex: 1;
   // Without this, wide content (a table or the settings tab row) forces
   // this flex child past the viewport instead of staying at 100% and
@@ -204,13 +20,12 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .topbar {
   height: $header-height;
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: saturate(180%) blur(8px);
-  -webkit-backdrop-filter: saturate(180%) blur(8px);
+  background: $white;
   border-bottom: 1px solid $gray-200;
   @include flex(center, space-between);
   padding: 0 1.4rem;
@@ -219,6 +34,8 @@
   z-index: $z-sticky;
 
   .topbar-left {
+    @include flex(center, flex-start, 0.6rem);
+    min-width: 0;
     h2 { font-size: $font-size-lg; font-weight: 700; color: $gray-900; letter-spacing: -0.01em; }
   }
 
@@ -228,7 +45,7 @@
     .date-badge {
       font-size: $font-size-xs;
       font-weight: 500;
-      color: $gray-500;
+      color: $gray-600;
       background: $gray-100;
       padding: 0.35rem 0.75rem;
       border-radius: $radius-full;
@@ -258,12 +75,12 @@
     position: absolute;
     top: 4px;
     right: 4px;
-    min-width: 16px;
-    height: 16px;
+    min-width: 18px;
+    height: 18px;
     padding: 0 4px;
     background: $danger;
     color: $white;
-    font-size: 0.6rem;
+    font-size: 0.7rem;
     font-weight: 700;
     border-radius: $radius-full;
     @include flex(center, center);
@@ -415,13 +232,6 @@
 .sidebar-scrim { display: none; }
 
 @media (max-width: 900px) {
-  .sidebar {
-    transform: translateX(-100%);
-    transition: transform 0.22s $ease;
-    box-shadow: $shadow-xl;
-    &.open { transform: translateX(0); }
-  }
-  .main-content { margin-left: 0; }
   .sidebar-scrim {
     &.show {
       display: block;
@@ -441,7 +251,9 @@
 @media (max-width: 640px) {
   .topbar {
     gap: 0.5rem;
-    padding: 0 0.5rem 0 0.25rem;
+    padding: 0 0.5rem 0 1rem;
+    // The bottom bar already has Menu.
+    .is-maker & .topbar-menu-btn { display: none; }
     .topbar-left { min-width: 0; flex: 1;
       h2 { font-size: $font-size-base; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     }
@@ -464,7 +276,8 @@
 // ---- Till-only shell for cashiers (migration 0054) ----
 .till-shell {
   min-height: 100vh;
-  background: $gray-50;
+  min-height: 100dvh;
+  background: $white;
   display: flex;
   flex-direction: column;
 }
@@ -476,9 +289,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  min-height: 68px;
   padding: 0.6rem 1.25rem;
-  background: $sidebar-bg;
-  color: $white;
+  background: $white;
+  color: $gray-900;
+  border-bottom: 1px solid $gray-200;
 
   .till-brand { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
   .logo-icon {
@@ -488,7 +303,7 @@
   }
   .till-logo { width: 34px; height: 34px; border-radius: $radius; object-fit: cover; background: $white; }
   .till-business { font-weight: 700; font-size: $font-size-sm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .till-sub { font-size: $font-size-xs; color: rgba(255, 255, 255, 0.6); }
+  .till-sub { font-size: $font-size-xs; color: $gray-600; }
   .till-topbar-right { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; }
   .logo-icon, .till-logo { flex-shrink: 0; }
 
@@ -506,11 +321,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0.4rem 0.75rem;
+  min-height: 42px;
+  padding: 0.4rem 0.95rem;
   border-radius: $radius-full;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-  color: $white;
+  border: 1px solid $gray-200;
+  background: $white;
+  color: $gray-700;
   font: 600 0.8rem/1.2 $font-family;
   cursor: pointer;
   white-space: nowrap;
@@ -518,7 +334,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   svg { flex-shrink: 0; }
-  &:hover { background: rgba(255, 255, 255, 0.12); }
+  &:hover { background: $gray-100; }
   &:focus-visible { outline: none; box-shadow: $ring; }
   &.is-warn { background: $warning-light; color: $warning; border-color: transparent; }
   &.is-bad { background: $danger-light; color: $danger; border-color: transparent; }
@@ -557,3 +373,98 @@
     &:hover { background: $gray-50; }
   }
 }
+
+// ---- Shared by both frames ----
+.skip-link {
+  position: fixed; top: -60px; left: 1rem; z-index: $z-toast;
+  padding: 0.6rem 1rem; border-radius: $radius; background: $primary; color: $white; font-weight: 600; text-decoration: none;
+  &:focus { top: 0.75rem; }
+}
+.nav-badge {
+  margin-left: auto; min-width: 20px; padding: 0.08rem 0.42rem;
+  border-radius: $radius-full; background: $danger; color: $white;
+  font-size: 0.75rem; font-weight: 700; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums;
+}
+.notif-dropdown.account-menu { max-height: calc(100dvh - 90px); overflow-y: auto; }
+
+// A full page in place of the list (PageView). The list stays alive behind.
+#page-slot > :not(:last-child) { display: none; }
+.has-page-view {
+  .page-under { display: none; }
+  .phone-bar { display: none; }
+  .page-content { padding-bottom: 0; }
+}
+.page-view {
+  width: 100%; max-width: var(--pv-w, 1120px); margin: 0 auto; outline: none;
+  .pv-back {
+    display: inline-flex; align-items: center; gap: 0.45rem; min-height: 44px; margin: -0.5rem 0 0.35rem -0.6rem; padding: 0 0.8rem 0 0.6rem;
+    border: none; border-radius: $radius; background: none; color: $gray-600; font: inherit; font-size: $font-size-sm; font-weight: 600; cursor: pointer;
+    &:hover { background: $gray-100; color: $gray-900; }
+    &:focus-visible { outline: none; box-shadow: $ring; }
+  }
+  .modal-header {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 0 0 1.25rem;
+    h2 { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.025em; line-height: 1.2; overflow-wrap: anywhere; }
+    > .close-btn { display: none; }
+  }
+  .modal-body { padding: 1.75rem; background: $white; border: 1px solid $gray-200; border-radius: $radius-lg; }
+  .modal-footer {
+    position: sticky; bottom: 0; z-index: 5;
+    display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem;
+    margin-top: 1rem; padding: 0.9rem 0 1.1rem; background: $white; border-top: 1px solid $gray-200;
+    .btn-primary { min-height: 46px; padding: 0 1.6rem; }
+    .btn-secondary, .btn-ghost, .btn-danger { min-height: 46px; }
+  }
+  &.is-form .modal-body > .form-group, &.is-form .modal-body > p { max-width: 720px; }
+}
+@media (max-width: 640px) {
+  .page-view {
+    .modal-header h2 { font-size: 1.35rem; }
+    .modal-header { padding-bottom: 0.9rem; }
+    .modal-body { padding: 0; border: none; border-radius: 0; }
+    .modal-footer {
+      margin: 1rem -1rem 0; padding: 0.75rem 1rem;
+      flex-direction: row; align-items: stretch;
+      > button, > a { flex: 1; justify-content: center; white-space: normal; padding: 0 0.75rem; }
+      &.doc-footer { flex-direction: column-reverse; .doc-footer-docs { display: grid; grid-template-columns: 1fr 1fr; } }
+    }
+  }
+  // A long form in a pop-up takes the whole phone screen; short answers
+  // stay a centred card.
+  .modal-overlay:has(> .modal.is-long) { padding: 0; }
+  .modal-overlay .modal.is-long {
+    max-width: none !important; min-height: 100dvh; max-height: 100dvh; border-radius: 0; animation: none;
+    display: flex; flex-direction: column;
+    > form { flex: 1; display: flex; flex-direction: column; }
+    .modal-body { flex: 1; padding: 1.1rem 1rem; }
+    .modal-header { padding: 0.9rem 1rem; }
+    .modal-footer { border-radius: 0; }
+  }
+}
+
+// ---- Phone bar (both frames) ----
+.phone-bar { display: none; }
+@media (max-width: 900px) {
+  .phone-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: ($z-sidebar - 20);
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: end;
+    height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+    background: $white; border-top: 1px solid $gray-200;
+  }
+  .pb-tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; height: 64px;
+    border: none; background: none; color: $gray-500; font: inherit; font-size: 0.75rem; font-weight: 600; text-decoration: none; cursor: pointer;
+    &.is-on { color: $primary; }
+    &:focus-visible { outline: none; box-shadow: inset 0 0 0 2px $primary; }
+  }
+  .pb-icon { position: relative; display: inline-flex; }
+  .page-content { padding-bottom: calc(64px + 1.75rem + env(safe-area-inset-bottom)); }
+  .is-till .page-content { padding-bottom: 1rem; }
+  .has-page-view .page-content { padding-bottom: 0; }
+}
+.pb-dot { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border: 2px solid $white; border-radius: 50%; background: $danger; box-sizing: content-box; }
+
+// Stacked fields on a phone: each field carries its own space below, so the
+// row must not add a second one.
+@media (max-width: 768px) { .page-view, .modal-overlay { .grid-2, .grid-3 { row-gap: 0; } } }
+.page-view .acct-modal-head h2 { font-size: inherit; }

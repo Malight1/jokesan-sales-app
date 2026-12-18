@@ -83,7 +83,7 @@ export default function AdjustStockModal({
       productId,
       qtyDelta: direction === 'add' ? qty : -qty,
       unitCost: direction === 'add' && unitCost !== '' ? Number(unitCost) : null,
-      reason: note.trim() ? `${reason} — ${note.trim()}` : reason,
+      reason: note.trim() ? `${reason}: ${note.trim()}` : reason,
       ...(askBatch ? {
         batchNo: batchNo.trim() || null,
         mfg: kind === 'finished_good' ? mfg || null : null,

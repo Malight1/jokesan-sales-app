@@ -15,7 +15,7 @@
 
 .acct-tel { color: $gray-700; text-decoration: none; font-variant-numeric: tabular-nums; &:hover { color: $primary; } }
 .acct-num { font-variant-numeric: tabular-nums; }
-.acct-muted { color: $gray-400; }
+.acct-muted { color: $gray-500; }
 .acct-late { color: $danger; font-weight: 600; }
 .acct-owed { color: $danger; font-weight: 700; font-variant-numeric: tabular-nums; }
 .acct-credit { color: $success; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -45,7 +45,7 @@
 }
 
 // The account dialog.
-.modal-overlay .modal .acct-modal-head {
+.modal-overlay .modal .acct-modal-head, .page-view .acct-modal-head {
   align-items: flex-start;
   gap: 1rem;
 

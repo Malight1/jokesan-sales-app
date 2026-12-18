@@ -294,7 +294,7 @@ export default function Quotes() {
       />
 
       {showModal && (
-        <Modal onClose={() => setShowModal(false)} maxWidth={680}>
+        <Modal onClose={() => setShowModal(false)} page="form">
           <div className="modal-header">
             <h2>New {kindName(form.kind).toLowerCase()}</h2>
             <button className="close-btn" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button>
@@ -408,7 +408,7 @@ function QuoteViewModal({ quote, customerName, productName, onClose, onWhatsApp,
   const { data: detail, loading } = useQuery<any>(() => quotesApi.detail(quote.id), [quote.id]);
   const st = statusOf(quote);
   return (
-    <Modal onClose={onClose} maxWidth={680}>
+    <Modal onClose={onClose} page="view">
       <div className="modal-header">
         <div className="q-view-title">
           <h2>{kindName(quote.kind)} <span className="q-num">{quote.doc_no}</span></h2>

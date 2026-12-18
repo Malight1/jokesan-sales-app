@@ -65,7 +65,7 @@ export default function CommandPalette({ role, retail, pages, open, onClose, ten
 
   const actions = useMemo<Item[]>(() => {
     const a: (Item & { need: string })[] = [
-      { id: 'a-sale', group: 'Do something', label: 'New sale', hint: 'Sales Orders', icon: Plus, to: '/sales?open=new-sale', need: '/sales' },
+      { id: 'a-sale', group: 'Do something', label: 'New sale', hint: 'Sales', icon: Plus, to: '/sales?open=new-sale', need: '/sales' },
       { id: 'a-pos', group: 'Do something', label: 'Open the till', hint: 'Point of Sale', icon: Monitor, to: '/pos', need: '/pos' },
       { id: 'a-quote', group: 'Do something', label: 'New quote', hint: 'Quotes', icon: Receipt, to: '/quotes?open=new-quote', need: '/quotes' },
       { id: 'a-exp', group: 'Do something', label: 'Log an expense', hint: 'Expenses', icon: DollarSign, to: '/expenses?open=new-expense', need: '/expenses' },

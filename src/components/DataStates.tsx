@@ -19,11 +19,12 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
-export function Empty({ message = 'Nothing here yet.' }: { message?: string }) {
+export function Empty({ message = 'Nothing here yet.', action }: { message?: string; action?: React.ReactNode }) {
   return (
     <div className="empty-state">
       <Inbox size={28} />
       <p>{message}</p>
+      {action}
     </div>
   );
 }

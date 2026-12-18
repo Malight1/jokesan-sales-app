@@ -67,3 +67,5 @@
   .q-note { font-size: $font-size-sm; color: $gray-600; margin-top: 0.5rem; line-height: 1.5; }
   .q-view-footer { flex-wrap: wrap; }
 }
+
+.item-cell .doc-link { align-self: flex-start; padding-left: 0; }

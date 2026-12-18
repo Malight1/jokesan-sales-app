@@ -56,7 +56,7 @@ export default function OpenTillScreen({ onOpened }: { onOpened: () => void }) {
         : `This business requires an open till before you can sell${multi ? ` at ${myBranchName}` : ''}.`}</p>
       {error && <ErrorState message={error} />}
       {mine.length === 0 ? (
-        <p className="till-gate-empty">No register is set up at your branch yet — ask an admin to add one under Settings.</p>
+        <p className="till-gate-empty">No register is set up at your branch yet. Ask an admin to add one under Settings.</p>
       ) : (
         <div className="till-gate-form">
           <div className="form-group">

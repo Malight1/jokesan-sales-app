@@ -94,7 +94,7 @@ $bad-text: $danger;
   gap: 1.5rem;
   padding: 1.75rem 2rem;
   border-radius: $radius-lg;
-  background: $sidebar-bg;
+  background: $primary;
   color: $white;
 
   @media (max-width: 768px) {
@@ -102,8 +102,8 @@ $bad-text: $danger;
     padding: 1.25rem;
   }
 }
-.db-till-greet { margin: 0 0 1rem; font-size: $font-size-sm; color: $gray-400; }
-.db-till-label { margin: 0; font-size: $font-size-sm; font-weight: 600; color: $gray-300; }
+.db-till-greet { margin: 0 0 1rem; font-size: $font-size-sm; color: #dbeafe; }
+.db-till-label { margin: 0; font-size: $font-size-sm; font-weight: 600; color: #dbeafe; }
 .db-till-value {
   margin: 0.25rem 0 0.4rem;
   font-size: clamp(2.25rem, 5vw, 3.25rem);
@@ -111,7 +111,8 @@ $bad-text: $danger;
   line-height: 1.05;
   letter-spacing: -0.03em;
 }
-.db-till-sub { margin: 0; font-size: $font-size-sm; color: $gray-300; }
+.db-till-sub { margin: 0; font-size: $font-size-sm; color: #dbeafe; }
+.db-till .db-btn-primary { background: $white; border-color: $white; color: $primary; &:hover { background: $primary-100; } }
 .db-till-actions {
   display: flex;
   flex-direction: column;
@@ -397,3 +398,41 @@ $bad-text: $danger;
   @media (max-width: 1024px) { grid-template-columns: 1fr; }
 }
 .db-skel-panel { height: 260px; }
+
+// ---------- producer: the four stages goods move through ----------
+.pf {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none;
+  li { position: relative; }
+  a {
+    display: flex; flex-direction: column; gap: 0.25rem; height: 100%; padding: 1.1rem 1.1rem 1.1rem 2.1rem; background: $gray-100; color: $gray-900; text-decoration: none;
+    clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%, 18px 50%); margin-right: -12px;
+    &:hover { background: $primary-100; }
+    &:focus-visible { outline: none; background: $primary-100; text-decoration: underline; }
+  }
+  li:first-child a { clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%); padding-left: 1.25rem; border-radius: $radius-lg 0 0 $radius-lg; }
+  li:last-child a { background: $primary; color: $white; margin-right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 18px 50%); border-radius: 0 $radius-lg $radius-lg 0;
+    .pf-name, small { color: #eff6ff; } &:hover { background: $primary-dark; } }
+  .pf-name { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; font-size: $font-size-sm; font-weight: 600; color: $gray-600;
+    em { padding: 0.05rem 0.45rem; border-radius: $radius-sm; background: $white; color: $warn-text; font-style: normal; font-size: $font-size-xs; font-weight: 700; } }
+  strong { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  small { color: $gray-600; font-size: 0.8rem; }
+  @media (max-width: 1180px) { strong { font-size: 1.2rem; } }
+  // Phones: the same order, top to bottom.
+  @media (max-width: 820px) {
+    grid-template-columns: 1fr; border: 1px solid $gray-200; border-radius: $radius-lg; overflow: hidden;
+    li + li { border-top: 1px solid $gray-200; }
+    li a, li:first-child a, li:last-child a { clip-path: none; margin: 0; border-radius: 0; padding: 0.8rem 1rem; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0.1rem 0.75rem; }
+    li a { background: $white; }
+    strong { grid-column: 2; grid-row: 1; font-size: 1.1rem; } small { grid-column: 1 / -1; }
+  }
+}
+
+// Figures written the way an account is: lines, a subtotal, a total.
+.db-ledger {
+  margin: 0;
+  > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid $gray-100; }
+  dt { color: $gray-600; font-size: $font-size-sm; small { display: block; font-size: $font-size-xs; font-weight: 500; color: $gray-500; } a { color: inherit; &:hover { color: $primary; } } }
+  dd { margin: 0; text-align: right; font-weight: 600; color: $gray-900; font-variant-numeric: tabular-nums; small { display: block; font-size: $font-size-xs; font-weight: 500; } }
+  .is-sum { border-bottom-color: $gray-300; dt { color: $gray-900; font-weight: 600; } }
+  .is-total { border-bottom: 3px double $gray-400; dt { color: $gray-900; font-weight: 700; } dd { font-size: 1.25rem; font-weight: 800; color: $ok-text; } &.is-neg dd { color: $bad-text; } }
+}

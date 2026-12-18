@@ -290,7 +290,7 @@ export default function Inventory() {
       })()}
 
       {showModal && (
-        <Modal onClose={() => setShowModal(false)}>
+        <Modal onClose={() => setShowModal(false)} page="form" maxWidth={880}>
             <div className="modal-header">
               <h2>{editRow ? 'Edit Material' : 'Add Material'}</h2>
               <button className="close-btn" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button>

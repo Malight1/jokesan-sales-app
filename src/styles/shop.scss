@@ -1,0 +1,200 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+// ============================================================
+// The shop's frame and look (retail). The white side menu, with a blue till
+// button at the top, a wide search across the page, and phones get a bar with Sell
+// in the middle. Open and roomy: pill buttons, round corners, big titles,
+// lists with no box around them.
+// ============================================================
+
+html[data-biz='retail'] { --r-sm: 12px; --r: 14px; --r-lg: 22px; --header-h: 72px; body { background: $white; } }
+
+.is-shop {
+  .side-sell {
+    display: flex; align-items: center; justify-content: center; gap: 0.6rem; flex-shrink: 0; height: 46px; margin: 0.75rem 0.6rem 0.25rem;
+    border-radius: $radius; background: $primary; color: $white; font-size: 0.95rem; font-weight: 700; text-decoration: none;
+    transition: background-color 0.15s $ease;
+    &:hover { background: $primary-dark; }
+    &:focus-visible { outline: none; box-shadow: $ring; }
+  }
+  .mk-rail { text-decoration: none; }
+  &.is-rail .sidebar .side-sell { width: 44px; height: 44px; margin: 0.75rem auto 0.25rem; span { display: none; } }
+
+  .topbar {
+    border-bottom: none; gap: 1rem; padding: 0 2rem;
+    .topbar-left { flex: 1; }
+    .topbar-date { display: none; }
+    .icon-btn, .help-btn { width: 44px; height: 44px; border-radius: $radius-full; background: $gray-100; color: $gray-700; }
+    .cmdk-trigger { width: min(460px, 100%); height: 46px; padding: 0 0.9rem 0 1.1rem; border: none; border-radius: $radius-full; background: $gray-100; color: $gray-600; font-size: 0.94rem; &:hover { background: $gray-200; } }
+  }
+  .page-content { width: 100%; max-width: 1480px; padding: 1rem 2rem 3rem; }
+  &.is-till .page-content { max-width: none; padding: 0.25rem 1.5rem 1.25rem; }
+}
+.till-title { margin: 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; color: $gray-900; @media (max-width: 900px) { display: none; } }
+.shop-brand {
+  display: none; align-items: center; gap: 0.65rem; min-width: 0; flex: 1; text-decoration: none; color: $gray-900;
+  img, .shop-mark { width: 38px; height: 38px; border-radius: $radius-sm; flex-shrink: 0; object-fit: cover; }
+  .shop-mark { display: grid; place-items: center; background: $primary; color: $white; font-weight: 800; font-size: 1.05rem; }
+  .shop-name { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &:focus-visible { outline: none; box-shadow: $ring; border-radius: $radius-sm; }
+}
+
+.pb-sell {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.2rem; height: 64px; padding-bottom: 0.5rem;
+  color: $primary; font-size: 0.75rem; font-weight: 700; text-decoration: none;
+  span { display: grid; place-items: center; width: 56px; height: 56px; margin-top: -28px; border: 4px solid $white; border-radius: 50%; background: $primary; color: $white; box-sizing: content-box; }
+  &:active span { background: $primary-dark; }
+}
+
+.shop-menu {
+  position: fixed; inset: 0; z-index: $z-sidebar; display: flex; flex-direction: column; background: $white;
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; border-bottom: 1px solid $gray-200;
+    div { display: flex; flex-direction: column; min-width: 0; }
+    strong { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em; color: $gray-900; }
+    span { font-size: $font-size-sm; color: $gray-500; }
+    .icon-btn { width: 44px; height: 44px; }
+  }
+}
+.shop-menu-body {
+  flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1rem calc(2rem + env(safe-area-inset-bottom));
+  section { margin-bottom: 1.4rem; }
+  h3 { margin-bottom: 0.6rem; font-size: $font-size-sm; font-weight: 700; color: $gray-500; }
+}
+.shop-menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.shop-menu-item {
+  display: flex; align-items: center; gap: 0.6rem; min-height: 56px; padding: 0.5rem 0.85rem; border-radius: $radius; background: $gray-50;
+  color: $gray-800; font-size: 0.9rem; font-weight: 600; line-height: 1.25; text-decoration: none;
+  svg { flex-shrink: 0; color: $primary; }
+  .plan-tag { margin-left: auto; svg { display: none; } }
+  &.is-on { background: $primary; color: $white; svg { color: $white; } }
+  &:focus-visible { outline: none; box-shadow: $ring; }
+}
+.shop-menu-out {
+  display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: 52px;
+  border: 1px solid $gray-200; border-radius: $radius-full; background: $white; color: $danger; font: inherit; font-weight: 700; cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  html[data-biz='retail'] { --header-h: 60px; }
+  .shop-brand { display: flex;
+    // A full shop name on two lines beats half a name on one.
+    .shop-name { font-size: 0.95rem; line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  }
+  .is-shop {
+    .sidebar { display: none; }
+    .topbar {
+      padding: 0 1rem; .topbar-right { gap: 0.4rem; }
+      .cmdk-trigger { flex-shrink: 0; width: 44px; height: 44px; padding: 0; justify-content: center; > span, > kbd { display: none; } }
+    }
+    .page-content { padding: 1.1rem 1rem calc(64px + 2.75rem + env(safe-area-inset-bottom)); }
+    &.is-till .page-content { padding: 0.5rem 1rem 1rem; }
+  }
+  .has-page-view .is-shop .page-content { padding-bottom: 0; }
+}
+
+// ============================================================
+// Every shop page: buttons, titles, filters, lists, forms, pop-ups.
+// ============================================================
+html[data-biz='retail'] {
+  .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .db-btn, .rt-btn { border-radius: $radius-full; }
+  .btn-primary, .btn-secondary, .btn-danger, .btn-ghost { min-height: 44px; padding: 0 1.25rem; font-size: 0.92rem; box-shadow: none; }
+  .btn-sm, .btn-primary.btn-sm, .btn-secondary.btn-sm, .btn-ghost.btn-sm, .btn-danger.btn-sm { min-height: 40px; padding: 0 1rem; font-size: $font-size-sm; }
+  .btn-secondary { border-color: transparent; background: $gray-100; color: $gray-800; &:hover:not(:disabled) { background: $gray-200; border-color: transparent; } }
+  .btn-primary:hover:not(:disabled), .btn-danger:hover:not(:disabled) { box-shadow: none; }
+
+  .page-header {
+    align-items: flex-end; margin-bottom: 1.5rem;
+    .page-title h1 { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
+    .page-title p { margin-top: 0.4rem; font-size: 0.95rem; }
+  }
+
+  // Boxes of figures become one open row, split by space not by frames.
+  .stat-cards { gap: 0.75rem; .stat-card { border: none; border-radius: $radius-lg; background: $gray-50; box-shadow: none; padding: 1.2rem 1.4rem; } }
+  .stat-card .stat-label { text-transform: none; letter-spacing: 0; font-size: 0.88rem; font-weight: 600; color: $gray-600; }
+  .stat-card .stat-value { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.03em; }
+  .card { box-shadow: none; }
+
+  // Quick views: filled chips.
+  .sv-strip { gap: 0.4rem; }
+  .sv-view {
+    min-height: 42px; padding: 0 0.65rem 0 1.05rem; border: none; background: $gray-100;
+    b { background: $white; }
+    &.is-on { background: $gray-900; color: $white; b { background: rgba(255, 255, 255, 0.18); color: $white; } }
+  }
+
+  // Lists: no box, tall rows, plain headings.
+  .dt-search { min-height: 48px; padding: 0 1.1rem; border: none; border-radius: $radius-full; background: $gray-100; min-width: min(420px, 100%);
+    &:focus-within { background: $white; box-shadow: 0 0 0 2px $primary; } }
+  .dt-select { min-height: 40px; border: none; border-radius: $radius-full; background-color: $gray-100; padding-left: 1rem; }
+  .table-wrapper {
+    border: none; border-radius: 0; box-shadow: none;
+    table {
+      th { padding: 0.75rem 1rem; background: $white; border-bottom: 2px solid $gray-900; color: $gray-600; font-size: $font-size-sm; font-weight: 600; text-transform: none; letter-spacing: 0; }
+      td { padding: 1.05rem 1rem; font-size: 0.95rem; border-bottom: 1px solid $gray-200; }
+      th:first-child, td:first-child { padding-left: 0.5rem; }
+      th:last-child, td:last-child { padding-right: 0.5rem; }
+      tbody tr:hover { background: $gray-50; }
+      tbody tr:last-child td { border-bottom: 1px solid $gray-200; }
+    }
+    .item-cell strong { font-size: 1rem; font-weight: 700; }
+  }
+  .dt-mlist { border: none; border-radius: 0; > li + li { border-top-color: $gray-200; } }
+  .dt-mrow { min-height: 68px; padding: 0.85rem 0.15rem; }
+  .dt-pager button { border: none; border-radius: $radius-full; background: $gray-100; &.dt-page { background: transparent; } &.is-on { background: $gray-900; color: $white; } }
+  .dt-size select { border: none; border-radius: $radius-full; background-color: $gray-100; }
+  .dt-actions .dt-action { border-radius: $radius-full; }
+  .dt-actions-portal-menu, .dt-export-menu { border-radius: $radius; padding: 0.4rem; button { border-radius: 10px; min-height: 42px; } }
+
+  // Forms: filled boxes with a clear focus, roomy labels.
+  .form-group {
+    gap: 0.5rem; margin-bottom: 1.25rem;
+    label { font-size: 0.92rem; font-weight: 600; color: $gray-800; }
+    input, select, textarea { padding-top: 0.75rem; padding-bottom: 0.75rem; padding-left: 1rem; min-height: 50px; font-size: 1rem; background-color: $white; }
+    input[type='checkbox'], input[type='radio'] { min-height: 0; padding: 0; }
+  }
+  .form-section { margin-top: 2rem; padding-top: 1.5rem; font-size: 1.1rem; font-weight: 800; letter-spacing: -0.015em; }
+  .section-title { border: none; padding: 0; margin: 1.5rem 0 0.85rem; font-size: 1.1rem; font-weight: 800; letter-spacing: -0.015em; color: $gray-900; }
+  .total-row { font-size: 1.3rem; letter-spacing: -0.02em; }
+  .seg { border-radius: $radius-full; button { border-radius: $radius-full; min-height: 42px; } }
+
+  .modal-overlay .modal { box-shadow: $shadow-xl; }
+  .modal-overlay .modal-header { padding: 1.4rem 1.6rem 0.6rem; border: none; h2 { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.02em; } .close-btn { width: 40px; height: 40px; border-radius: 50%; background: $gray-100; color: $gray-700; } }
+  .modal-overlay .modal-body { padding: 1rem 1.6rem 1.5rem; }
+  .modal-overlay .modal-footer { padding: 1rem 1.6rem 1.4rem; border: none; background: $white; }
+
+  .page-view {
+    .modal-header h2 { font-size: 2.1rem; letter-spacing: -0.035em; }
+    .modal-body { border: none; border-radius: 0; padding: 0 0 1rem; }
+    .pv-back { margin-left: 0; padding: 0 1.1rem 0 0.85rem; border-radius: $radius-full; background: $gray-100; margin-bottom: 1.1rem; min-height: 42px; }
+    .modal-footer { border-top: 1px solid $gray-200; .btn-primary { min-height: 52px; padding: 0 2rem; font-size: 1rem; } .btn-secondary, .btn-ghost { min-height: 52px; } }
+  }
+  @media (max-width: 640px) {
+    .page-header { align-items: stretch; .page-title h1 { font-size: 1.65rem; } }
+    .page-view .modal-header h2 { font-size: 1.55rem; }
+    .dt-search { min-width: 0; }
+    .table-wrapper table { tr { border: none; border-bottom: 1px solid $gray-200; border-radius: 0; box-shadow: none; padding: 0.5rem 0; margin: 0; } td { border: none !important; padding: 0.35rem 0 !important; } td::before { text-transform: none; letter-spacing: 0; font-weight: 600; } }
+    .modal-overlay .modal-header, .modal-overlay .modal-body, .modal-overlay .modal-footer { padding-left: 1.1rem; padding-right: 1.1rem; }
+    .stat-cards .stat-card { padding: 0.9rem 1.1rem; .stat-value { font-size: 1.2rem; } }
+  }
+}
+
+// ---------- shop pages that need their own layout ----------
+[data-biz='retail'] {
+  // Reports: an index to read down, not a wall of boxes.
+  .rh .rh-group { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 0 2.5rem; padding-top: 1.25rem; border-top: 1px solid $gray-200; margin-bottom: 1.25rem; h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; color: $gray-900; padding-top: 0.6rem; } }
+  .rh .rh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 1rem; }
+  .rh .rh-card { border-color: transparent; padding: 0.6rem; min-height: 68px; &:hover { background: $gray-100; } }
+  .rv-presets button { border-color: transparent; background: $gray-100; min-height: 40px; font-weight: 600; &:hover { background: $gray-200; } &.is-on { background: $primary; border-color: $primary; color: $white; } }
+  // Bank & Cash: the total leads in blue, like today's takings.
+  .money .money-total { background: $primary; border-color: $primary; padding: 1.6rem 1.75rem; .money-total-label, dt { color: #eff6ff; } .money-total-value { color: $white; font-size: 2.4rem; letter-spacing: -0.035em; } dd { color: $white; font-size: 1.05rem; } }
+  .money .money-acct { background: $gray-100; border-color: transparent; &.is-on { background: $primary-light; border-color: $primary; } }
+  @media (max-width: 900px) { .rh .rh-group { grid-template-columns: 1fr; gap: 0.4rem; h2 { padding-top: 0; } } }
+  @media (max-width: 640px) { .rh .rh-grid { grid-template-columns: 1fr; } .rh .rh-card { padding-left: 0; } }
+}
+
+// Till on a phone: short buttons, so all three fit inside the bar.
+@media (max-width: 640px) {
+  html[data-biz='retail'] .till-header .till-actions button { min-width: 0; padding: 0 0.3rem; font-size: 0.8rem; white-space: nowrap; }
+}

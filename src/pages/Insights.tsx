@@ -1,11 +1,14 @@
 import React from 'react';
-import { TrendingUp, TrendingDown, PackageX, AlertTriangle, Target, Lightbulb, CheckCircle2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { TrendingUp, TrendingDown, PackageX, AlertTriangle, Target, Lightbulb, ArrowRight } from 'lucide-react';
 import {
   sales as salesApi, finishedGoods as goodsApi,
   production as productionApi, stock, customers as customersApi,
   SalesOrder, FinishedGood, ProductionRun, StockMovement, Customer,
 } from '../lib/api';
 import { useQuery } from '../lib/hooks';
+import { useAuth } from '../lib/AuthContext';
+import { isRetail, label } from '../retail';
 import { Loading, ErrorState } from '../components/DataStates';
 import ReorderSuggestions from '../components/ReorderSuggestions';
 import './Insights.scss';
@@ -20,9 +23,12 @@ interface Insight {
   title: string;
   detail: React.ReactNode;
   action?: string;
+  to?: string;
 }
 
 export default function Insights() {
+  const { tenant } = useAuth();
+  const shelf = label(isRetail(tenant), 'finished goods', 'inventory');
   const salesQ = useQuery<SalesOrder[]>(() => salesApi.list(), []);
   const goodsQ = useQuery<FinishedGood[]>(() => goodsApi.list(), []);
   const prodQ = useQuery<ProductionRun[]>(() => productionApi.list(), []);
@@ -65,6 +71,7 @@ export default function Insights() {
         icon: <TrendingDown size={18} />,
         title: `${g.name}: margin is shrinking`,
         detail: <>Production cost rose <strong>{(costRise * 100).toFixed(0)}%</strong> (from {fmt(first)} to {fmt(last)}/unit) but your price is still {fmt(g.selling_price)}. Your margin is now only <strong>{(currentMargin * 100).toFixed(0)}%</strong>.</>,
+        to: '/finished-goods',
         action: `Raise price to ${fmt(targetPrice)} to restore your ${((markup - 1) * 100).toFixed(0)}% markup.`,
       });
     }
@@ -77,22 +84,31 @@ export default function Insights() {
   // rendered below the insight grid (migration 0034, Phase 7a).
 
   // ---- 3. Dead stock (finished goods not selling) ----
-  goods.forEach(g => {
-    if (g.qty_balance <= 0) return;
+  const still = goods.filter(g => g.qty_balance > 0).map(g => {
     const lastSale = moves
       .filter(mv => mv.product_kind === 'finished_good' && mv.product_id === g.id && mv.movement_type === 'SALE')
       .reduce<number>((max, mv) => Math.max(max, new Date(mv.created_at).getTime()), 0);
-    const idle = lastSale === 0 ? 999 : daysAgo(new Date(lastSale).toISOString());
-    if (idle >= 45) {
-      insights.push({
-        severity: 'warning',
-        icon: <PackageX size={18} />,
-        title: `${g.name}: ${lastSale === 0 ? 'never sold' : `no sale in ${idle} days`}`,
-        detail: <><strong>{g.qty_balance.toLocaleString()}</strong> units sitting in stock — <strong>{fmt(g.selling_price * g.qty_balance)}</strong> of capital tied up.</>,
-        action: `Run a promo or bundle ${g.name} to free up cash.`,
-      });
-    }
-  });
+    return { g, idle: lastSale === 0 ? 999 : daysAgo(new Date(lastSale).toISOString()), tied: g.selling_price * g.qty_balance };
+  }).filter(x => x.idle >= 45).sort((a, b) => b.tied - a.tied);
+  const open = { action: `Open ${shelf}`, to: '/finished-goods' };
+  if (still.length > 2) {
+    // One line for the lot. Ten near-identical warnings bury everything else.
+    insights.push({
+      severity: 'warning',
+      icon: <PackageX size={18} />,
+      title: `${still.length} products are not selling`,
+      detail: <><strong>{fmt(still.reduce((t, x) => t + x.tied, 0))}</strong> tied up at selling price. The biggest: {still.slice(0, 3).map(x => x.g.name).join(', ')}.</>,
+      ...open,
+    });
+  } else {
+    still.forEach(({ g, idle, tied }) => insights.push({
+      severity: 'warning',
+      icon: <PackageX size={18} />,
+      title: `${g.name}: ${idle === 999 ? 'never sold' : `no sale in ${idle} days`}`,
+      detail: <><strong>{g.qty_balance.toLocaleString()}</strong> units in stock, <strong>{fmt(tied)}</strong> tied up at selling price.</>,
+      ...open,
+    }));
+  }
 
   // ---- 4. Debtor aging ----
   const aged = sales.filter(s => s.balance > 0 && daysAgo(s.transaction_date) > 30);
@@ -103,8 +119,9 @@ export default function Insights() {
       severity: 'danger',
       icon: <AlertTriangle size={18} />,
       title: `${fmt(total)} owed to you for over 30 days`,
-      detail: <><strong>{aged.length}</strong> invoice{aged.length !== 1 ? 's' : ''} overdue. Oldest: <strong>{custName(worst.customer_id)}</strong> — {fmt(worst.balance)}, {daysAgo(worst.transaction_date)} days old.</>,
-      action: 'Go to Reports → Debtors and send WhatsApp reminders.',
+      detail: <><strong>{aged.length}</strong> invoice{aged.length !== 1 ? 's' : ''} overdue. Oldest: <strong>{custName(worst.customer_id)}</strong>, {fmt(worst.balance)}, {daysAgo(worst.transaction_date)} days old.</>,
+      action: 'See who owes you',
+      to: '/reports/debtors',
     });
   }
 
@@ -134,7 +151,7 @@ export default function Insights() {
       severity: 'info',
       icon: <Target size={18} />,
       title: `Your most profitable customer: ${custName(bestCust[0] === 'walkin' ? null : bestCust[0])}`,
-      detail: <>They've generated <strong>{fmt(bestCust[1])}</strong> in gross profit. Protect this relationship — offer priority service.</>,
+      detail: <>They've generated <strong>{fmt(bestCust[1])}</strong> in gross profit. Keep them close.</>,
     });
   }
 
@@ -148,7 +165,7 @@ export default function Insights() {
       <div className="page-header">
         <div className="page-title">
           <h1>Smart Insights</h1>
-          <p>{insights.length === 0 ? 'Not enough data yet — record more sales & production.' : `${actionCount} thing${actionCount !== 1 ? 's' : ''} needing your attention`}</p>
+          <p>{insights.length === 0 ? 'Not enough records yet' : `${actionCount} thing${actionCount !== 1 ? 's' : ''} needing your attention`}</p>
         </div>
       </div>
 
@@ -161,23 +178,18 @@ export default function Insights() {
           </p>
         </div>
       ) : (
-        <div className="insight-grid">
+        <ul className="insight-list">
           {insights.map((ins, i) => (
-            <div key={i} className={`insight-card ${ins.severity}`}>
-              <div className="insight-head">
-                <span className="insight-icon">{ins.icon}</span>
-                <h3>{ins.title}</h3>
+            <li key={i} className={ins.severity}>
+              <span className="insight-icon" aria-hidden="true">{ins.icon}</span>
+              <div>
+                <h2>{ins.title}</h2>
+                <p>{ins.detail}</p>
               </div>
-              <p className="insight-detail">{ins.detail}</p>
-              {ins.action && (
-                <div className="insight-action">
-                  <CheckCircle2 size={14} />
-                  <span>{ins.action}</span>
-                </div>
-              )}
-            </div>
+              {ins.action && ins.to && <Link to={ins.to} className="insight-go">{ins.action} <ArrowRight size={15} aria-hidden="true" /></Link>}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       <ReorderSuggestions />

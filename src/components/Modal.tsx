@@ -1,19 +1,29 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalA11y } from '../lib/useModalA11y';
+import PageView, { pageSlot } from './PageView';
 
 interface Props {
   onClose: () => void;
   /** Optional cap, matching the inline style the old markup used. */
   maxWidth?: number;
+  /** Open as a full page inside the app instead of a pop-up: 'form' for a
+   *  long form (asks before losing what was typed), 'view' for a record. */
+  page?: 'form' | 'view';
   children: React.ReactNode;
+}
+
+export default function Modal({ page, ...rest }: Props) {
+  return page && pageSlot()
+    ? <PageView kind={page} {...rest} />
+    : <Dialog {...rest} />;
 }
 
 // The shared dialog shell. It renders exactly the markup every page used to
 // write by hand (.modal-overlay > .modal), so the styling is unchanged, but
 // it also mounts and unmounts with the dialog itself — which is what makes
 // the focus trap, Escape handling and focus return in useModalA11y work.
-export default function Modal({ onClose, maxWidth, children }: Props) {
+function Dialog({ onClose, maxWidth, children }: Omit<Props, 'page'>) {
   const { overlayProps, modalProps } = useModalA11y(onClose);
   const anchor = useRef<HTMLSpanElement>(null);
   const [scope, setScope] = useState('');
@@ -37,7 +47,7 @@ export default function Modal({ onClose, maxWidth, children }: Props) {
       {createPortal(
         <div className={`modal-scope ${scope}`} style={{ display: 'contents' }}>
           <div className="modal-overlay" {...overlayProps}>
-            <div className="modal" {...modalProps} style={maxWidth ? { maxWidth } : undefined}>
+            <div className={`modal${!maxWidth || maxWidth >= 480 ? ' is-long' : ''}`} {...modalProps} style={maxWidth ? { maxWidth } : undefined}>
               {children}
             </div>
           </div>

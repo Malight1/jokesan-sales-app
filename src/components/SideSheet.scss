@@ -41,13 +41,10 @@
 
 @keyframes sheet-shade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheet-in { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 @media (max-width: 640px) {
-  .sheet-overlay { align-items: flex-end; }
   .sheet {
-    width: 100vw; height: auto; max-height: 92dvh;
-    border-radius: $radius-lg $radius-lg 0 0; animation-name: sheet-up;
+    width: 100vw; height: 100dvh;
   }
   .sheet-footer { > * { flex: 1 1 auto; justify-content: center; } }
 }

@@ -3,13 +3,13 @@ import React, { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShoppingCart, Wallet, AlertTriangle, XCircle, CheckCircle2, FlaskConical, Truck, Repeat,
-  ArrowUpRight, ArrowDownRight, Minus, MessageCircle, ArrowRight, Sparkles,
+  Layers, Factory, Package, Receipt, ArrowUpRight, ArrowDownRight, Minus, MessageCircle, ArrowRight, Sparkles,
 } from 'lucide-react';
 import {
   AreaChart, Area, BarChart, Bar, Cell, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import {
-  dashboard, customers as customersApi, batches as batchesApi, reports as reportsApi, money as moneyApi, debts, DashboardSummary, LowStockItem, ExpiryOverview,
+  dashboard, customers as customersApi, batches as batchesApi, reports as reportsApi, money as moneyApi, debts, stock, production, StockLevel, ProductionRun, DashboardSummary, LowStockItem, ExpiryOverview,
 } from '../lib/api';
 import { expiryLabel, BATCH_STATUS } from '../lib/batches';
 import { useQuery, useMutation } from '../lib/hooks';
@@ -20,7 +20,7 @@ import { whatsappLink, paymentRequestMessage } from '../lib/whatsapp';
 import { useToast } from '../lib/ToastContext';
 import { ErrorState } from '../components/DataStates';
 import OfflineBanner from '../components/OfflineBanner';
-import { RetailDashboard } from '../retail';
+import { RetailDashboard, SalesHome, StockHome, isRetail } from '../retail';
 import SetupChecklist from '../components/help/SetupChecklist';
 import { BriefTeaser } from '../components/PlanHint';
 import './Dashboard.scss';
@@ -361,6 +361,7 @@ function ExpiryList({ items, showBranch }: { items: ExpiryOverview['items']; sho
 
 export function InventoryDashboard({ d, expiry }: { d: DashboardSummary; expiry?: ExpiryOverview | null }) {
   const multi = !!d.multi_branch;
+  const shop = d.business_type === 'retail';
   const total = num(d.stock_items);
   const out = num(d.out_of_stock_count);
   const lowAll = num(d.low_goods_count) + num(d.low_materials_count);
@@ -376,7 +377,7 @@ export function InventoryDashboard({ d, expiry }: { d: DashboardSummary; expiry?
         </div>
         <div className="db-head-actions">
           <Link to="/purchases" className="db-btn db-btn-primary"><Truck size={18} aria-hidden="true" /> Record purchase</Link>
-          <Link to="/production" className="db-btn db-btn-secondary"><FlaskConical size={18} aria-hidden="true" /> Record production</Link>
+          {!shop && <Link to="/production" className="db-btn db-btn-secondary"><FlaskConical size={18} aria-hidden="true" /> Record production</Link>}
           {multi && <Link to="/transfers" className="db-btn db-btn-secondary"><Repeat size={18} aria-hidden="true" /> Transfer</Link>}
         </div>
       </section>
@@ -421,8 +422,8 @@ export function InventoryDashboard({ d, expiry }: { d: DashboardSummary; expiry?
 
           <Panel title="This month">
             <div className="db-pair">
-              <Figure bare label="Produced" value={count(d.production_this_month)}
-                note={plural(num(d.production_runs_this_month), 'run')} />
+              {!shop && <Figure bare label="Produced" value={count(d.production_this_month)}
+                note={plural(num(d.production_runs_this_month), 'run')} />}
               <Figure bare label="Purchases not fully paid" value={count(d.open_purchases)}
                 note={num(d.open_purchases) > 0 ? 'Accounts will settle these' : 'All settled'} />
             </div>
@@ -458,12 +459,52 @@ export function InventoryDashboard({ d, expiry }: { d: DashboardSummary; expiry?
 }
 
 // ------------------------------------------------------------------
+// The factory at a glance: the same four stages as the side menu, left to
+// right, in the order goods move. Each stage links to its page.
+// ------------------------------------------------------------------
+function ProductionFlow({ d }: { d: DashboardSummary }) {
+  const from = useMemo(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`; }, []);
+  const levelsQ = useQuery<StockLevel[]>(() => stock.levels(null).catch(() => []), []);
+  const runsQ = useQuery<ProductionRun[]>(() => production.since(from).catch(() => []), [from]);
+  const part = (kind: StockLevel['product_kind']) => {
+    const rows = (levelsQ.data ?? []).filter(l => l.product_kind === kind);
+    return { value: rows.reduce((t, l) => t + num(l.value_at_cost), 0), n: new Set(rows.map(l => l.product_id)).size };
+  };
+  const mat = part('material'), fin = part('finished_good');
+  const runs = runsQ.data ?? [];
+  const made = runs.reduce((t, r) => t + num(r.qty_produced), 0);
+  const cost = runs.reduce((t, r) => t + num(r.total_cost), 0);
+  const lowM = num(d.low_materials_count), lowG = num(d.low_goods_count);
+  const wait = (ready: unknown, v: string) => (ready ? v : '…');
+  const stages = [
+    { to: '/inventory', icon: Layers, name: 'Materials', value: wait(levelsQ.data, naira(mat.value)), note: `${plural(mat.n, 'material')} in store`, warn: lowM > 0 ? `${count(lowM)} low` : '' },
+    { to: '/production', icon: Factory, name: 'Made this month', value: wait(runsQ.data, `${count(made)} units`), note: runs.length ? `${plural(runs.length, 'run')}, ${naira(cost)} to make` : 'No production yet this month', warn: '' },
+    { to: '/finished-goods', icon: Package, name: 'Finished stock', value: wait(levelsQ.data, naira(fin.value)), note: `${plural(fin.n, 'product')} ready to sell`, warn: lowG > 0 ? `${count(lowG)} low` : '' },
+    { to: '/sales', icon: Receipt, name: 'Sold this month', value: naira(d.month_sales), note: plural(num(d.month_sales_count), 'sale'), warn: '' },
+  ];
+  return (
+    <section aria-label="From materials to sales">
+      <ol className="pf">
+        {stages.map(({ to, icon: Icon, name, value, note, warn }) => (
+          <li key={to}>
+            <Link to={to}>
+              <span className="pf-name"><Icon size={17} aria-hidden="true" /> {name}{warn && <em>{warn}</em>}</span>
+              <strong>{value}</strong>
+              <small>{note}</small>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------
 // OWNER / ACCOUNTS: the business. Month to date against the same days
 // last month, then what needs attention, then how each branch is doing.
 // ------------------------------------------------------------------
-export function OwnerDashboard({ d, onReminded, expiry }: {
-  d: DashboardSummary; onReminded: () => void; expiry?: ExpiryOverview | null;
-}) {
+export function OwnerDashboard({ d, onReminded, expiry, brief }: {
+  d: DashboardSummary; onReminded: () => void; expiry?: ExpiryOverview | null; brief?: React.ReactNode }) {
   const { tenant } = useAuth();
   const toast = useToast();
   const remindMut = useMutation(customersApi.markReminded);
@@ -517,58 +558,19 @@ export function OwnerDashboard({ d, onReminded, expiry }: {
     <div className="db">
       <section className="db-head">
         <div>
-          <h3 className="db-head-title">This month</h3>
+          <h1 className="db-head-title">{tenant?.name ?? 'Your business'}</h1>
           <p className="db-head-sub">{multi ? `All branches, ${period}` : period}</p>
         </div>
         <div className="db-head-actions">
-          <Link to="/reports" className="db-btn db-btn-secondary">Open reports <ArrowRight size={16} aria-hidden="true" /></Link>
+          <Link to="/reports" className="db-btn db-btn-secondary">Reports</Link>
+          <Link to="/purchases" className="db-btn db-btn-secondary"><Truck size={17} aria-hidden="true" /> Buy materials</Link>
+          <Link to="/production" className="db-btn db-btn-primary"><Factory size={17} aria-hidden="true" /> Record production</Link>
         </div>
       </section>
 
-      <div className="db-strip">
-        <Figure
-          label="Sales"
-          value={naira(monthSales)}
-          note={<Delta now={monthSales} before={num(d.last_month_sales)} vs="the same days last month"
-            none="Nothing to compare with last month yet" />}
-        />
-        <Figure
-          label="Gross profit"
-          value={naira(monthProfit)}
-          note={margin === null ? 'No sales yet this month' : `${margin.toFixed(1)}% of sales`}
-        />
-        <Figure
-          label="Owed to you"
-          value={naira(d.outstanding)}
-          tone={num(d.outstanding) > 0 ? 'warn' : undefined}
-          note="Unpaid customer balances"
-          to="/reports"
-        />
-        <Figure label="You owe suppliers" value={naira(d.creditors)} note="Unpaid purchases" />
-      </div>
-      <p className="db-aside">
-        Expenses this month <strong className="db-num">{naira(d.month_expenses)}</strong>
-        {stockLoss > 0 && (
-          <>
-            <span className="db-aside-sep" aria-hidden="true" />
-            Stock written off <strong className="db-num">{naira(stockLoss)}</strong>
-          </>
-        )}
-        {tillShort !== 0 && (
-          <>
-            <span className="db-aside-sep" aria-hidden="true" />
-            Till cash {tillShort > 0 ? 'short' : 'over'} <strong className="db-num">{naira(Math.abs(tillShort))}</strong>
-          </>
-        )}
-        <span className="db-aside-sep" aria-hidden="true" />
-        Profit after costs <strong className={`db-num${net < 0 ? ' is-neg' : ''}`}>{naira(net)}</strong>
-        {moneyQ.data && (
-          <>
-            <span className="db-aside-sep" aria-hidden="true" />
-            <Link to="/money" className="db-aside-link">Cash and bank <strong className="db-num">{naira(moneyNow)}</strong></Link>
-          </>
-        )}
-      </p>
+      <ProductionFlow d={d} />
+
+      {brief}
 
       <div className="db-grid db-grid-wide">
         <Panel title="Sales, last 12 months">
@@ -593,6 +595,20 @@ export function OwnerDashboard({ d, onReminded, expiry }: {
           )}
         </Panel>
 
+        <Panel title="Profit so far this month" action={<Link to="/reports/pnl" className="db-link">Full report</Link>}>
+          <dl className="db-ledger">
+            <div><dt>Sales</dt><dd>{naira(monthSales)}<small><Delta now={monthSales} before={num(d.last_month_sales)} vs="the same days last month" none="Nothing to compare with yet" /></small></dd></div>
+            <div><dt>Cost of what you sold</dt><dd>{naira(-(monthSales - monthProfit))}</dd></div>
+            <div className="is-sum"><dt>Gross profit{margin !== null && <small>{margin.toFixed(1)}% of sales</small>}</dt><dd>{naira(monthProfit)}</dd></div>
+            <div><dt>Expenses</dt><dd>{naira(-num(d.month_expenses))}</dd></div>
+            {stockLoss > 0 && <div><dt>Stock written off</dt><dd>{naira(-stockLoss)}</dd></div>}
+            {tillShort !== 0 && <div><dt>Till cash {tillShort > 0 ? 'short' : 'over'}</dt><dd>{naira(-tillShort)}</dd></div>}
+            <div className={`is-total${net < 0 ? ' is-neg' : ''}`}><dt>{net < 0 ? 'Loss after costs' : 'Profit after costs'}</dt><dd>{naira(net)}</dd></div>
+          </dl>
+        </Panel>
+      </div>
+
+      <div className="db-grid db-grid-wide">
         <Panel title="Needs your attention">
           {nothingNeeded ? <Empty text="Nothing needs you right now." /> : (
             <ul className="db-list">
@@ -621,7 +637,7 @@ export function OwnerDashboard({ d, onReminded, expiry }: {
               {expiring > 0 && (
                 <li>
                   <div className="db-list-main">
-                    <span className="db-list-title">{plural(expiring, 'batch', 'batches')} expire within {num(expiry?.warning_days)} days</span>
+                    <span className="db-list-title">{plural(expiring, 'batch', 'batches')} {expiring === 1 ? 'expires' : 'expire'} within {num(expiry?.warning_days)} days</span>
                     <span className="db-list-meta">{naira(expiry?.expiring_value)} to sell or move first</span>
                   </div>
                   <div className="db-list-end">
@@ -656,6 +672,14 @@ export function OwnerDashboard({ d, onReminded, expiry }: {
               )}
             </ul>
           )}
+        </Panel>
+
+        <Panel title="Money position">
+          <dl className="db-ledger">
+            {moneyQ.data && <div><dt><Link to="/money">Cash and bank</Link></dt><dd>{naira(moneyNow)}</dd></div>}
+            <div><dt><Link to="/customers">Customers owe you</Link></dt><dd>{naira(d.outstanding)}</dd></div>
+            <div><dt><Link to="/suppliers">You owe suppliers</Link></dt><dd>{naira(d.creditors)}</dd></div>
+          </dl>
         </Panel>
       </div>
 
@@ -729,6 +753,8 @@ export function OwnerDashboard({ d, onReminded, expiry }: {
 export function DashboardView({ d, onRefresh, expiry, brief }: {
   d: DashboardSummary; onRefresh: () => void; expiry?: ExpiryOverview | null; brief?: React.ReactNode;
 }) {
+  if (d.business_type === 'retail' && d.role === 'sales') return <SalesHome d={d} />;
+  if (d.business_type === 'retail' && d.role === 'inventory') return <StockHome d={d} expiry={expiry} />;
   if (d.role === 'sales') return <CashierDashboard d={d} />;
   if (d.role === 'inventory') return <InventoryDashboard d={d} expiry={expiry} />;
   // A retail owner/accounts view gets its own dashboard entirely (src/retail)
@@ -736,7 +762,7 @@ export function DashboardView({ d, onRefresh, expiry, brief }: {
   // inventory keep their existing screens either way: a cashier's till and
   // a storekeeper's stock board don't change shape by business type.
   if (d.business_type === 'retail') return <RetailDashboard d={d} onReminded={onRefresh} brief={brief} />;
-  return <>{brief}<OwnerDashboard d={d} onReminded={onRefresh} expiry={expiry} /></>;
+  return <OwnerDashboard d={d} onReminded={onRefresh} expiry={expiry} brief={brief} />;
 }
 
 export default function Dashboard() {
@@ -768,7 +794,7 @@ export default function Dashboard() {
         </div>
       )}
       {data.role === 'admin' && <SetupChecklist />}
-      <DashboardView d={data} onRefresh={refetch} expiry={expiryQ.data}
+      <DashboardView d={isRetail(tenant) ? { ...data, business_type: 'retail' } : data} onRefresh={refetch} expiry={expiryQ.data}
         brief={(data.role === 'admin' || data.role === 'accounts') ? (hasFeature(tenant, 'weekly_brief') ? <MondayBrief /> : <BriefTeaser />) : null} />
       {data.role === 'admin' && <TillWatchPanel />}
     </>

@@ -76,40 +76,40 @@
   }
 
   .dt-footer {
-    @include flex(center, space-between);
-    margin-top: 0.85rem;
-
-    .dt-count { font-size: $font-size-xs; color: $gray-500; }
-
-    .dt-pager {
-      @include flex(center, flex-end, 0.35rem);
-      button {
-        @include flex(center, center);
-        width: 30px; height: 30px;
-        border: 1px solid $gray-300;
-        background: $white;
-        border-radius: 6px;
-        cursor: pointer;
-        color: $gray-600;
-        &:hover:not(:disabled) { background: $gray-100; border-color: $gray-400; }
-        &:disabled { opacity: 0.4; cursor: not-allowed; }
-      }
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem 1.5rem; margin-top: 1rem;
+    .dt-count { font-size: $font-size-sm; color: $gray-500; font-variant-numeric: tabular-nums; b { color: $gray-800; font-weight: 600; } }
+  }
+  .dt-size {
+    display: inline-flex; align-items: center; gap: 0.5rem; font-size: $font-size-sm; color: $gray-500; white-space: nowrap;
+    select { width: auto; min-height: 36px; padding: 0 2rem 0 0.75rem; border: 1px solid $gray-300; border-radius: $radius; font-size: $font-size-sm; font-weight: 600; color: $gray-800; }
+  }
+  .dt-pager {
+    display: flex; align-items: center; gap: 0.25rem; margin-left: auto;
+    button {
+      display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 36px; padding: 0 0.5rem;
+      border: 1px solid $gray-300; border-radius: $radius; background: $white; color: $gray-700;
+      font: inherit; font-size: $font-size-sm; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer;
+      &:hover:not(:disabled):not(.is-on) { background: $gray-100; }
+      &:disabled { opacity: 0.4; cursor: not-allowed; }
+      &:focus-visible { outline: none; box-shadow: $ring; }
     }
+    .dt-gap { min-width: 22px; text-align: center; color: $gray-400; }
   }
 
   // ── Mobile: search fills the row, export sits below, pager centers ──
   @media (max-width: 640px) {
     .dt-toolbar {
-      .dt-search { min-width: 0; width: 100%; }
-      .dt-toolbar-right { width: 100%; justify-content: flex-start; }
+      .dt-search { min-width: 0; flex: 1 1 0; }
+      .dt-toolbar-right { flex: 0 0 auto; }
+      // Search and Export share one line, so the list starts higher up.
+      .dt-export > button { width: 44px; height: 44px; padding: 0; justify-content: center; > span { display: none; } }
+      // With more controls than that, they take a second line.
+      &:has(.dt-toolbar-right > :not(.dt-export)) { .dt-search { flex-basis: 100%; } .dt-toolbar-right { width: 100%; justify-content: flex-start; flex-wrap: wrap; } }
     }
 
     .dt-footer {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.6rem;
-      .dt-count { text-align: center; }
-      .dt-pager { justify-content: center; }
+      justify-content: space-between;
+      .dt-pager { width: 100%; justify-content: space-between; button { min-width: 42px; height: 44px; } }
     }
   }
 }

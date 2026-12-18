@@ -14,15 +14,15 @@
       font-size: $font-size-xs;
       font-weight: 600;
       background: $gray-100;
-      color: $gray-500;
+      color: $gray-600;
 
       .step-num {
         @include flex(center, center);
-        width: 18px; height: 18px;
+        width: 20px; height: 20px;
         border-radius: 50%;
-        background: $gray-300;
+        background: $gray-500;
         color: $white;
-        font-size: 0.65rem;
+        font-size: 0.75rem;
       }
 
       &.active { background: $primary-light; color: $primary; .step-num { background: $primary; } }
@@ -46,8 +46,9 @@
     cursor: pointer;
     transition: $transition;
     color: $gray-600;
+    font-family: inherit;
     font-size: $font-size-sm;
-    font-weight: 500;
+    font-weight: 600;
 
     svg { color: $gray-400; transition: $transition; }
     &:hover { border-color: $gray-300; }
