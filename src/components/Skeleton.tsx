@@ -73,7 +73,7 @@ export default function Skeleton({ shape = 'list', label = 'Loading', children }
 }
 
 const PAGE: [RegExp, Shape][] = [
-  [/^\/(dashboard|platform)$/, 'dashboard'], [/^\/pos/, 'till'], [/^\/(settings|profile|import)/, 'form'],
+  [/^\/(dashboard|platform)$/, 'dashboard'], [/^\/pos/, 'till'], [/^\/(settings|profile|import)/, 'form'], [/^\/stock-count\/./, 'list'],
   [/^\/(reports|insights|money|passport)/, 'dashboard'], [/^\/(support|platform\/support)\/./, 'thread'],
 ];
 /** While a page's own code is still downloading. */

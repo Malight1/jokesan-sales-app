@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cacheGet, cacheSet, looksOffline } from './offlineCache';
 
 interface QueryOptions {
@@ -73,19 +73,22 @@ export function useMutation<TArgs extends any[], TResult>(
 ) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // `mutate` never changes, but it always runs the newest `fn`, so what the
+  // screen shows now is what gets saved.
+  const latest = useRef(fn);
+  latest.current = fn;
 
   const mutate = useCallback(async (...args: TArgs): Promise<TResult | null> => {
     setPending(true);
     setError(null);
     try {
-      return await fn(...args);
+      return await latest.current(...args);
     } catch (e: any) {
       setError(e.message ?? String(e));
       return null;
     } finally {
       setPending(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return { mutate, pending, error };

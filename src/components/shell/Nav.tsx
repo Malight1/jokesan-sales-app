@@ -14,6 +14,9 @@ export const fillGroups = (groups: NavGroup[], items: NavEntry[]): FilledGroup[]
     .filter(g => g.items.length > 0);
 };
 
+// The daily report has its own menu line, so Reports doesn't light up with it.
+const lit = (to: string, path: string, active: boolean) => active && !(to === '/reports' && path === '/reports/daily');
+
 const Badge = ({ n }: { n?: number }) => (n ? <span className="nav-badge">{n > 99 ? '99+' : n}</span> : null);
 const sum = (g: FilledGroup) => g.items.reduce((t, i) => t + (i.badge ?? 0), 0);
 
@@ -50,6 +53,7 @@ export function PhoneBar({ tabs, sell, onMenu, menuOpen }: {
 export function ShopMenu({ groups, name, who, onClose, onSignOut }: {
   groups: FilledGroup[]; name: string; who: string; onClose: () => void; onSignOut: () => void;
 }) {
+  const { pathname } = useLocation();
   useEffect(() => {
     const was = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -69,7 +73,7 @@ export function ShopMenu({ groups, name, who, onClose, onSignOut }: {
             <h3>{g.label}</h3>
             <div className="shop-menu-grid">
               {g.items.map(({ to, label, icon: Icon, badge, tag }) => (
-                <NavLink key={to} to={to} onClick={onClose} className={({ isActive }) => `shop-menu-item${isActive ? ' is-on' : ''}`}>
+                <NavLink key={to} to={to} onClick={onClose} className={({ isActive }) => `shop-menu-item${lit(to, pathname, isActive) ? ' is-on' : ''}`}>
                   <Icon size={20} /><span>{label}</span>{tag}<Badge n={badge} />
                 </NavLink>
               ))}
@@ -138,7 +142,7 @@ export function SideNav({ groups, rail, direct, onUnrail }: {
             {isOpen && (
               <div className="mk-items">
                 {g.items.map(i => (
-                  <NavLink key={i.to} to={i.to} end={i.to === '/platform'} className={({ isActive }) => `mk-item${isActive ? ' is-on' : ''}`}>
+                  <NavLink key={i.to} to={i.to} end={i.to === '/platform'} className={({ isActive }) => `mk-item${lit(i.to, pathname, isActive) ? ' is-on' : ''}`}>
                     <span className="mk-item-text">{i.label}</span>{i.tag}<Badge n={i.badge} />
                   </NavLink>
                 ))}

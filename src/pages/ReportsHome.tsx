@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   TrendingUp, ArrowLeftRight, Scale, Receipt, ShoppingBag, Trophy, Tag, Undo2, Users,
-  Package, Wallet, Truck, FolderDown, Lock, ChevronRight, LineChart,
+  Package, Wallet, Truck, FolderDown, Lock, ChevronRight, LineChart, CalendarDays,
 } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
 import { hasFeature, planFor } from '../lib/features';
@@ -28,6 +28,22 @@ export default function ReportsHome() {
           <p>Pick what you want to find out. Every report downloads as Excel or PDF.</p>
         </div>
       </div>
+
+      <section className="rh-group" aria-labelledby="rh-day">
+        <h2 id="rh-day">Every day</h2>
+        <div className="rh-grid">
+          {[
+            { to: '/reports/daily', icon: CalendarDays, title: 'Daily report', q: 'What happened today? Sales, profit, cash expected and what to watch.' },
+            { to: '/reports/daily?view=staff', icon: Users, title: 'Daily report by staff', q: 'What did each person sell and collect, and was their till right?' },
+          ].map(({ to, icon: Icon, title, q }) => (
+            <Link key={to} to={to} className="rh-card">
+              <span className="rh-icon" aria-hidden="true"><Icon size={18} /></span>
+              <span className="rh-text"><span className="rh-title">{title}</span><span className="rh-question">{q}</span></span>
+              <ChevronRight size={16} className="rh-go" aria-hidden="true" />
+            </Link>
+          ))}
+        </div>
+      </section>
 
       <section className="rh-group" aria-labelledby="rh-ahead">
         <h2 id="rh-ahead">Plan ahead</h2>

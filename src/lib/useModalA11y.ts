@@ -68,6 +68,8 @@ export function useModalA11y(onClose: () => void) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (openDialogs[openDialogs.length - 1] !== el) return;
       if (e.key === 'Escape') {
+        // An open search list closes first; the next Escape closes the dialog.
+        if ((e.target as HTMLElement | null)?.closest?.('[role="combobox"][aria-expanded="true"]')) return;
         e.stopPropagation();
         closeRef.current();
         return;

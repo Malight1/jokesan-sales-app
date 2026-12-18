@@ -64,6 +64,10 @@ const SupportThread = lazy(() => import('./pages/SupportThread'));
 const MatchPayment = lazy(() => import('./pages/MatchPayment'));
 const MoneyReceived = lazy(() => import('./pages/MoneyReceived'));
 const OfflineSales = lazy(() => import('./pages/OfflineSales'));
+const StockCount = lazy(() => import('./pages/StockCount'));
+const Deposits = lazy(() => import('./pages/Deposits'));
+const DailyReport = lazy(() => import('./pages/DailyReport'));
+const Staff = lazy(() => import('./pages/Staff'));
 const Money = lazy(() => import('./pages/Money'));
 const Reconcile = lazy(() => import('./pages/Reconcile'));
 const Profile = lazy(() => import('./pages/Profile'));
@@ -147,6 +151,7 @@ export default function App() {
                         <Route path="/stock-movement" element={<StockMovement />} />
                         <Route path="/reports" element={<Reports />} />
                         <Route path="/reports/cash-ahead" element={<CashAhead />} />
+                        <Route path="/reports/daily" element={<DailyReport />} />
                         <Route path="/reports/:kind" element={<Reports />} />
                         <Route path="/stock-alerts" element={<StockAlerts />} />
                         <Route path="/insights" element={<Insights />} />
@@ -167,6 +172,10 @@ export default function App() {
                         <Route path="/offline-sales" element={<OfflineSales />} />
                         <Route path="/money" element={<Money />} />
                         <Route path="/money/statements/:id" element={<Reconcile />} />
+                        <Route path="/stock-count" element={<StockCount />} />
+                        <Route path="/stock-count/:id" element={<StockCount />} />
+                        <Route path="/deposits" element={<Deposits />} />
+                        <Route path="/staff" element={<Staff />} />
                         <Route path="/transfers" element={<Transfers />} />
                         <Route path="/batches" element={<Batches />} />
                         <Route path="/profile" element={<Profile />} />

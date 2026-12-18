@@ -3,10 +3,10 @@ import {
   Search, Plus, Minus, Trash2, ShoppingCart, CheckCircle2, FileText, MessageCircle, X, CloudOff, ScanLine,
   Calculator, Delete, Undo2, Tag, ChevronUp, UserRound, PauseCircle, PlayCircle, Printer, HelpCircle,
   Banknote, Landmark, CreditCard, Clock3, Wallet, ShieldCheck, Share2,
-  Copy,
+  Copy, PiggyBank,
 } from 'lucide-react';
 import {
-  sales as salesApi, finishedGoods as goodsApi, customers as customersApi, lookups, branding, stock, pricing, productUnits,
+  sales as salesApi, finishedGoods as goodsApi, productGroups, deposits as depositsApi, ProductGroup, customers as customersApi, lookups, branding, stock, pricing, productUnits,
   FinishedGood, Customer, Lookup, StockLevel, SalesOrder, PriceList, PriceListItem, CustomerType, ProductUnit,
   customFieldDefs, CustomFieldDef, payments as paymentsApi, tillPayments, TillPayment, PaymentProvider, IntegrationStatus, TillAccount,
 } from '../lib/api';
@@ -141,6 +141,9 @@ export default function POS() {
   const goodsQ = useQuery<FinishedGood[]>(() => goodsApi.list(), [], { cacheKey: 'pos-goods' });
   const levelsQ = useQuery<StockLevel[]>(() => stock.levels(myBranchId), [myBranchId],
     { cacheKey: `pos-levels-${myBranchId ?? 'default'}` });
+  // Put aside for customers paying small small (0078): not for sale.
+  const reservedQ = useQuery<{ finished_good_id: string; qty: number }[]>(() => depositsApi.reserved(myBranchId).catch(() => []), [myBranchId], { cacheKey: `pos-reserved-${myBranchId ?? 'default'}` });
+  const groupsQ = useQuery<ProductGroup[]>(() => productGroups.list(), [], { cacheKey: 'pos-groups' });
   useOfflineSent(() => { goodsQ.refetch(); levelsQ.refetch(); });
   const custQ = useQuery<Customer[]>(() => customersApi.list(), [], { cacheKey: 'pos-customers' });
   const payQ = useQuery<Lookup[]>(() => lookups.paymentTypes(), [], { cacheKey: 'pos-payment-types' });
@@ -167,6 +170,7 @@ export default function POS() {
   const [tillHelp, setTillHelp] = useState(false);
 
   const [search, setSearch] = useState('');
+  const [group, setGroup] = useState('');
   const [showScanner, setShowScanner] = useState(false);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customerId, setCustomerId] = useState('');
@@ -280,7 +284,8 @@ export default function POS() {
     () => qtyByProduct((levelsQ.data ?? []).filter(l => l.product_kind === 'finished_good'), myBranchId, 'sellable'),
     [levelsQ.data, myBranchId],
   );
-  const avail = (g: FinishedGood) => (levelsQ.data ? here.get(g.id) ?? 0 : g.qty_balance);
+  const kept = useMemo(() => new Map((reservedQ.data ?? []).map(r => [r.finished_good_id, Number(r.qty)])), [reservedQ.data]);
+  const avail = (g: FinishedGood) => Math.max((levelsQ.data ? here.get(g.id) ?? 0 : g.qty_balance) - (kept.get(g.id) ?? 0), 0);
   const where = multi ? `at ${myBranchName}` : 'in stock';
   const q = search.trim().toLowerCase();
   // Sellable first: an out-of-stock tile at the top of the grid is a tile
@@ -292,12 +297,12 @@ export default function POS() {
     const nq = norm(q), words = nq.split(/\s+/).filter(Boolean), code = search.trim();
     const isCode = /^\d{4,}$/.test(code);
     const starts = (g: FinishedGood) => Number(names.get(g.id)!.startsWith(nq));
-    const hits = !q ? goods : goods
+    const hits = !q ? (group ? goods.filter(g => g.group_id === group) : goods) : goods
       .filter(g => words.every(w => names.get(g.id)!.includes(w)) || (g.barcode ?? '') === code || (isCode && (g.barcode ?? '').includes(code)))
       .sort((a, b) => starts(b) - starts(a));
     return [...hits.filter(g => avail(g) > 0), ...hits.filter(g => avail(g) <= 0)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [goods, names, q, here, levelsQ.data]);
+  }, [goods, names, q, group, here, kept, levelsQ.data]);
   const firstSellable = filtered.find(g => avail(g) > 0);
   // A shop with thousands of products never sees all of them at once.
   // Before anyone types, the list shows quick picks: the items this till
@@ -313,7 +318,13 @@ export default function POS() {
     try { localStorage.setItem(picksKey, JSON.stringify(next)); } catch { /* storage full: picks just don't persist */ }
     return next;
   });
-  const browsing = !q && goods.length > SHOW_ALL_UNDER;
+  const browsing = !q && !group && goods.length > SHOW_ALL_UNDER;
+  // Only groups with something in them, and the owner's own buttons.
+  const groups = useMemo(() => {
+    const used = new Set(goods.map(g => g.group_id).filter(Boolean));
+    return (groupsQ.data ?? []).filter(g => used.has(g.id));
+  }, [goods, groupsQ.data]);
+  const buttons = useMemo(() => goods.filter(g => g.till_button), [goods]);
   const shown = useMemo(() => {
     if (q) return filtered.slice(0, RESULTS_CAP);
     if (!browsing) return filtered;
@@ -1106,6 +1117,9 @@ export default function POS() {
             <button className="pos-tool" onClick={() => { setFindDocNo(''); setFindError(null); setShowFindReturn(true); }} title="Return an item" aria-label="Return an item">
               <Undo2 size={18} aria-hidden="true" /> <span>Returns</span>
             </button>
+            {hasFeature(tenant, 'deposits') && (
+              <Link className="pos-tool" to="/deposits" title="Customers paying small small"><PiggyBank size={18} aria-hidden="true" /> <span>Deposits</span></Link>
+            )}
             {held.length > 0 && (
               <button className="pos-tool pos-tool--held" onClick={() => setShowHeld(true)}
                       title="Sales on hold" aria-label={`Held sales, ${held.length}`}>
@@ -1114,6 +1128,28 @@ export default function POS() {
               </button>
             )}
           </div>
+
+          {groups.length > 0 && (
+            <div className="pos-groups" role="group" aria-label="Product groups" data-tour="pos-groups">
+              {[{ id: '', name: 'All' }, ...groups].map(g => (
+                <button key={g.id} type="button" aria-pressed={!q && group === g.id} className={!q && group === g.id ? 'is-on' : ''}
+                        onClick={() => { setGroup(g.id); setSearch(''); }}>{g.name}</button>
+              ))}
+            </div>
+          )}
+          {!q && !group && buttons.length > 0 && (
+            <div className="pos-buttons" role="group" aria-label="Quick buttons">
+              {buttons.map(g => {
+                const n = inCart.get(g.id) ?? 0, out = avail(g) <= 0;
+                return (
+                  <button key={g.id} type="button" disabled={out} onClick={() => addFromList(g)} className={n ? 'in-cart' : ''}
+                          aria-label={`Add ${g.name}, ${fmt(resolvedPrice(g, 1))}${out ? ', out of stock' : n ? `, ${n} in this sale` : ''}`}>
+                    <span>{g.name}</span><small>{out ? 'Out of stock' : fmt(resolvedPrice(g, 1))}</small>{n > 0 && <b>{n}</b>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="pos-hint" aria-live="polite">
             {q
@@ -1124,7 +1160,7 @@ export default function POS() {
                 </p>
               : browsing
                 ? <p><strong>Quick picks</strong><span>Your most-sold items. Search or scan to find any of your {goods.length.toLocaleString()} products.</span></p>
-                : <p>{`${goods.length} product${goods.length === 1 ? '' : 's'}${multi ? ` · stock shown for ${myBranchName}` : ''}`}</p>}
+                : <p>{`${shown.length} product${shown.length === 1 ? '' : 's'}${multi ? ` · stock shown for ${myBranchName}` : ''}`}</p>}
           </div>
 
           <TillProductList

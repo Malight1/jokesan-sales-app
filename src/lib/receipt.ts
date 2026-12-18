@@ -28,6 +28,8 @@ export interface ReceiptData {
   offline?: boolean;
   // A split payment: one line per method instead of a single "Paid".
   payments?: { name: string; amount: number }[] | null;
+  // Money paid towards goods not collected yet (0078).
+  deposit?: boolean;
 }
 
 const WIDTH_KEY = 'pfb_receipt_width';
@@ -90,7 +92,7 @@ export function receiptHtml(d: ReceiptData, width: ReceiptWidth): string {
     ${d.tin ? `<div class="muted">TIN ${esc(d.tin)}</div>` : ''}
   </div>
   <div class="rule"></div>
-  ${row(d.offline ? 'Receipt (not yet synced)' : 'Receipt', d.invoiceNo)}
+  ${row(d.deposit ? 'Deposit' : d.offline ? 'Receipt (not yet synced)' : 'Receipt', d.invoiceNo)}
   ${row('Date', when)}
   ${d.customerName ? row('Customer', d.customerName) : ''}
   <div class="rule"></div>
@@ -101,8 +103,9 @@ export function receiptHtml(d: ReceiptData, width: ReceiptWidth): string {
   ${row('TOTAL', money(d.total), true)}
   ${d.payments?.length ? d.payments.map(p => row(`Paid by ${p.name}`, money(p.amount))).join('') : row('Paid', money(d.paid))}
   ${(d.change ?? 0) > 0 ? row('Change', money(d.change!)) : ''}
-  ${d.balance > 0 ? row('Balance owed', money(d.balance), true) : ''}
+  ${d.balance > 0 ? row(d.deposit ? 'Still to pay' : 'Balance owed', money(d.balance), true) : ''}
   <div class="rule"></div>
+  ${d.deposit && d.balance > 0 ? '<div class="center">Goods are kept until fully paid. Bring this slip with you.</div>' : ''}
   <div class="center">Thank you for your custom.</div>
 </body></html>`;
 }
@@ -158,7 +161,7 @@ export interface ZReportData {
 const PROVIDER_LABEL: Record<string, string> = { monnify: 'Moniepoint', paystack: 'Paystack', opay: 'OPay' };
 
 // Keys of `expected` that are cash workings, not payment methods.
-const CASH_KEYS = new Set(['cash', 'opening_float', 'cash_sales', 'pay_in', 'pay_out', 'drop']);
+const CASH_KEYS = new Set(['cash', 'opening_float', 'cash_sales', 'deposit_cash', 'pay_in', 'pay_out', 'drop']);
 const METHOD_LABEL: Record<string, string> = { transfer: 'Transfer', card: 'Card (POS)', store_credit: 'Store credit / other' };
 const MOVE_LABEL = { pay_in: 'Pay-in', pay_out: 'Pay-out', drop: 'To bank or safe' } as const;
 
@@ -195,7 +198,7 @@ export function zReportSections(z: ZReportData): { title: string; rows: [string,
       ...(z.credit_given ? [['Left owing (credit)', money(z.credit_given)] as [string, string]] : []),
     ] },
     { title: 'Payments taken', rows: [
-      ['Cash', money(Number(e.cash_sales || 0))],
+      ['Cash', money(Number(e.cash_sales || 0) + Number(e.deposit_cash || 0))],
       ...methods.map(k => [METHOD_LABEL[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' '), money(Number(e[k] || 0))] as [string, string]),
     ] },
     ...((z.confirmed ?? []).length ? [{ title: 'Confirmed transfers', rows: (z.confirmed ?? []).map(c =>
@@ -203,6 +206,7 @@ export function zReportSections(z: ZReportData): { title: string; rows: [string,
     { title: 'Cash drawer', rows: [
       ['Opening float', money(Number(e.opening_float ?? z.opening_float ?? 0))],
       ['Cash sales', money(Number(e.cash_sales || 0))],
+      ...(Number(e.deposit_cash || 0) !== 0 ? [['Cash deposits', money(Number(e.deposit_cash))] as [string, string]] : []),
       ...(z.cash_movements ?? []).map(m => [`${MOVE_LABEL[m.kind]}: ${m.reason}`, `${m.kind === 'pay_in' ? '' : '−'}${money(m.amount)}`] as [string, string]),
       ['Expected in drawer', money(Number(e.cash || 0)), true],
       ['Counted', money(Number(z.counted_cash || 0)), true],

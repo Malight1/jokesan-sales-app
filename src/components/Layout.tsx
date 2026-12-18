@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingCart, Package, Truck,
-  FlaskConical, DollarSign, Users, UserCheck, BarChart2, ArrowLeftRight, Bell, LogOut, Settings as SettingsIcon, Lightbulb, Monitor, Upload, ShieldCheck, Landmark, BadgeCheck, CloudOff, CloudUpload, WifiOff, AlertTriangle, XCircle, Menu, UserCircle, MapPin, Repeat, Layers, Receipt, Send, Sparkles, LifeBuoy, Bug, Building2, MessageSquare, Wallet,
+  FlaskConical, DollarSign, Users, UserCheck, BarChart2, ArrowLeft, ArrowLeftRight, Bell, LogOut, Settings as SettingsIcon, Lightbulb, Monitor, Upload, ShieldCheck, Landmark, BadgeCheck, CloudOff, CloudUpload, ClipboardCheck, PiggyBank, CalendarDays, UsersRound, WifiOff, AlertTriangle, XCircle, Menu, UserCircle, MapPin, Repeat, Layers, Receipt, Send, Sparkles, LifeBuoy, Bug, Building2, MessageSquare, Wallet,
   Search, HandCoins, CalendarClock, Hourglass, CheckCircle2, Stamp, PanelLeftClose, PanelLeftOpen, ScanBarcode, Home, Factory
 } from 'lucide-react';
 import { stock, branches as branchesApi, support as supportApi, platform as platformApi, alerts as alertsApi, offline as offlineApi, StockLevel, AlertsSummary, OfflineSummary } from '../lib/api';
@@ -42,6 +42,7 @@ const navItems = [
     items: [
       { to: '/pos', label: 'Point of Sale', icon: Monitor },
       { to: '/sales', label: 'Sales Orders', icon: ShoppingCart },
+      { to: '/deposits', label: 'Deposits', icon: PiggyBank },
       { to: '/quotes', label: 'Quotes', icon: Receipt },
       { to: '/deliveries', label: 'Deliveries', icon: Send },
       { to: '/money-received', label: 'Money Received', icon: BadgeCheck },
@@ -62,6 +63,7 @@ const navItems = [
     items: [
       { to: '/production', label: 'Production', icon: FlaskConical },
       { to: '/finished-goods', label: 'Finished Goods', icon: Package },
+      { to: '/stock-count', label: 'Stock count', icon: ClipboardCheck },
       { to: '/batches', label: 'Batches', icon: Layers },
       { to: '/transfers', label: 'Stock Transfers', icon: Repeat },
       { to: '/stock-movement', label: 'Stock Movement', icon: ArrowLeftRight },
@@ -80,6 +82,7 @@ const navItems = [
     items: [
       { to: '/money', label: 'Bank & Cash', icon: Wallet },
       { to: '/expenses', label: 'Expenses', icon: DollarSign },
+      { to: '/reports/daily', label: 'Daily report', icon: CalendarDays },
       { to: '/reports', label: 'Reports', icon: BarChart2 },
       { to: '/insights', label: 'Smart Insights', icon: Lightbulb },
       { to: '/passport', label: 'Financial Passport', icon: Stamp },
@@ -88,6 +91,7 @@ const navItems = [
   {
     section: 'Admin',
     items: [
+      { to: '/staff', label: 'Staff', icon: UsersRound },
       { to: '/import', label: 'Import Data', icon: Upload },
       { to: '/audit', label: 'Audit Log', icon: ShieldCheck },
       { to: '/settings', label: 'Settings', icon: SettingsIcon },
@@ -132,6 +136,10 @@ const pageTitles: Record<string, string> = {
   '/expenses': 'Expenses',
   '/stock-movement': 'Stock Movement',
   '/reports': 'Reports',
+  '/reports/daily': 'Daily report',
+  '/stock-count': 'Stock count',
+  '/deposits': 'Deposits',
+  '/staff': 'Staff',
   '/stock-alerts': 'Stock Alerts',
   '/insights': 'Smart Insights',
   '/passport': 'Financial Passport',
@@ -427,9 +435,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </button>
             )}
             <HelpButton variant="chip" />
-            <button className="till-chip" onClick={() => navigate(location.pathname === '/profile' ? '/pos' : '/profile')}
-              aria-label={location.pathname === '/profile' ? 'Back to the till' : 'My profile'}>
-              <UserCircle size={15} /> <span className="till-chip-label">{location.pathname === '/profile' ? 'Back to till' : userName}</span>
+            <button className="till-chip" onClick={() => navigate(onTill ? '/profile' : '/pos')}
+              aria-label={onTill ? 'My profile' : 'Back to the till'}>
+              {onTill ? <><UserCircle size={15} /> <span className="till-chip-label">{userName}</span></> : <><ArrowLeft size={15} /> Till</>}
             </button>
             <button className="till-chip" onClick={handleSignOutClick}><LogOut size={14} /> Sign out</button>
           </div>

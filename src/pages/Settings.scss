@@ -411,3 +411,5 @@
 @media (max-width: 768px) {
   .lookup-card .lookup-list .lookup-row .lookup-row-actions .lookup-action { width: 40px; height: 40px; }
 }
+
+.team-day { display: block; width: fit-content; padding: 0.15rem 0; font-size: $font-size-sm; font-weight: 600; color: $primary; &:hover { text-decoration: underline; } }

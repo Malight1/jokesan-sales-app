@@ -1169,7 +1169,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
 
-function TeamTab({ isMultiBranch }: { isMultiBranch: boolean }) {
+export function TeamTab({ isMultiBranch }: { isMultiBranch: boolean }) {
   const toast = useToast();
   const { profile, tenant } = useAuth();
   const membersQ = useQuery<TeamMember[]>(() => team.members(), []);
@@ -1266,6 +1266,7 @@ function TeamTab({ isMultiBranch }: { isMultiBranch: boolean }) {
         <>
           <strong>{m.full_name || m.email || 'Team member'}</strong>
           {m.id === profile?.id && <span className="badge-primary" style={{ marginLeft: 8 }}>You</span>}
+          <RouterLink className="team-day" to={`/reports/daily?staff=${m.id}`}>See their day</RouterLink>
         </>
       ) },
     { key: 'email', header: 'Email', value: m => m.email ?? '' },
@@ -1338,6 +1339,7 @@ function TeamTab({ isMultiBranch }: { isMultiBranch: boolean }) {
               <span className="dt-m-main">
                 <strong>{m.full_name || m.email || 'Team member'}{m.id === profile?.id ? ' (you)' : ''}</strong>
                 <small>{m.email}</small>
+                <RouterLink className="team-day" to={`/reports/daily?staff=${m.id}`}>See their day</RouterLink>
                 {isMultiBranch && (
                   <select className="input-sm" value={m.branch_id ?? ''} onChange={e => e.target.value && changeBranch(m, e.target.value)}
                     aria-label={`Branch for ${m.full_name || m.email || 'team member'}`}>

@@ -41,6 +41,7 @@ const HELP: Record<string, PageHelp> = {
     notes: [
       'Customer paying two ways, like part cash and part transfer? Tick Split payment and enter how much each method covers. The amounts must add up to the total.',
       'Hold puts a sale aside so you can serve the next person. Find it again under Held sales.',
+      'Put products in groups like Drinks or Soap on the Inventory page and they show as buttons here. Things with no barcode, like bread, can have a button of their own.',
       'Returns lets you take items back and refund or give store credit.',
       'At the end of the shift choose Close till and count the cash. Any amount short or over is recorded.',
     ],
@@ -96,6 +97,49 @@ const HELP: Record<string, PageHelp> = {
     title: 'Match Bank Payment',
     intro: 'Paste a bank alert or drop a screenshot of a transfer, and ProfixBook finds the invoice it pays.',
     steps: ['Paste the alert text or add the screenshot.', 'Check the invoice it found, then record the payment.'],
+  },
+  '/deposits': {
+    title: 'Deposits',
+    intro: 'For customers who pay small small. They pay for an item bit by bit and collect it when they finish.',
+    steps: [
+      'Choose New deposit, pick the customer, what they want and how much they are paying today.',
+      'Each time they bring money, open their deposit and choose Add a payment. Print the slip for them.',
+      'When nothing is left to pay, choose They have collected it. It becomes a sale and the stock goes down.',
+    ],
+    notes: [
+      'The price stays as agreed on the first day, even if you change it later.',
+      'Goods kept aside for a deposit are taken off what the till can sell.',
+      'Deposit money is not counted as a sale until the goods are collected. The balance sheet shows it as money you owe customers.',
+      'Only the owner or accounts can cancel a deposit. The money can go back to the customer or stay as their store credit.',
+    ],
+    tips: [{ target: 'deposit-new', title: 'Take a first payment', body: 'Pick the customer, the item and what they are paying today. The rest can come whenever they have it.' }],
+  },
+  '/stock-count': {
+    title: 'Stock count',
+    intro: 'Walk the shelf, count what you see, and find out what is missing and what it is worth.',
+    steps: [
+      'Choose Start a count and pick everything, or one group such as Drinks.',
+      'Scan an item or search for it, type how many you see and press Enter. Found more of it somewhere else? Choose Found more.',
+      'If something is gone completely, count it as 0.',
+      'When you finish, staff choose Send to the owner. The owner sees what is missing, biggest loss first, and corrects the stock.',
+    ],
+    notes: [
+      'Staff are not shown what the app expects, so they count what is really there.',
+      'You can keep selling while counting. Sales made in between are allowed for.',
+      'Counts are kept on the device when the internet drops and sent when it comes back.',
+      'Items nobody counted are left as they were.',
+    ],
+    tips: [{ target: 'count-start', title: 'Count your shelves', body: 'Start with one group, like Drinks. Staff count on their phones and you see what does not match.' }],
+  },
+  '/staff': {
+    title: 'Staff',
+    intro: 'Everyone who can sign in to your business, what they may open, and what they did each day.',
+    steps: [
+      'Choose Invite someone, type their email and pick their role. They get a link to set their own password.',
+      'Change a role or branch on their line. It takes effect at once.',
+      'Choose See their day for their sales, money received, till and anything cancelled.',
+    ],
+    notes: ['Someone has left? Deactivate them. They are locked out straight away and their records stay.'],
   },
   '/customers': {
     title: 'Customers',
@@ -230,6 +274,20 @@ const HELP: Record<string, PageHelp> = {
       { target: 'rep-accountant', title: 'For your accountant', body: 'One Excel file with every report and record for a month, quarter or year.' },
     ],
   },
+  '/reports/daily': {
+    title: 'Daily report',
+    intro: 'One day in your shop: sales, profit, money received, cash expected in the tills, who sold and what to watch.',
+    steps: [
+      'Use the arrows or the date to look at another day.',
+      'Choose By staff to see each person, then tap a name for their own report.',
+      'Download a PDF or Excel copy of the day, of one person, or of all staff together.',
+      'Turn on the evening email at the bottom to get it every night.',
+    ],
+    notes: [
+      'Profit is on the goods sold that day, before expenses.',
+      'Money received can be more than sales when customers pay old debts or deposits.',
+    ],
+  },
   '/reports/*': {
     title: 'This report',
     intro: 'Choose the dates or branch at the top. Download it as Excel or PDF with the buttons on the right.',
@@ -281,6 +339,7 @@ export function helpFor(pathname: string, retail: boolean): PageHelp | null {
   const base = exact
     ?? (pathname.startsWith('/money/statements') ? HELP['/money/statements'] : null)
     ?? (pathname.startsWith('/reports/') ? HELP['/reports/*'] : null)
+    ?? (pathname.startsWith('/stock-count/') ? HELP['/stock-count'] : null)
     ?? (pathname.startsWith('/support/') ? HELP['/support'] : null);
   if (!base) return null;
   if (pathname === '/finished-goods' && !retail) return { ...base, title: 'Finished Goods' };

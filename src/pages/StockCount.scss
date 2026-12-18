@@ -1,0 +1,78 @@
+@use '../styles/variables' as *;
+$warn-text: #b45309;
+
+.stock-count {
+  .sc-two { display: flex; flex-direction: column; small { color: $gray-500; } }
+  .sc-dim { color: $gray-500; }
+  .sc-bad { color: $danger; }
+  .sc-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .rv-back { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 36px; margin-bottom: 0.35rem; font-size: $font-size-sm; font-weight: 600; color: $gray-600; text-decoration: none; &:hover { color: $primary; } }
+  .sc-more { display: block; margin: 1rem auto 0; }
+}
+.sc-note { margin: 0.75rem 0 0; max-width: 70ch; color: $gray-600; font-size: $font-size-sm; line-height: 1.55; }
+
+.sc-live {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; padding: 0.9rem 1.1rem;
+  border: 1px solid $primary-100; border-radius: $radius-lg; background: $primary-light;
+  > div { display: flex; flex-direction: column; gap: 0.15rem; }
+  strong { color: $gray-900; } span { color: $gray-600; font-size: $font-size-sm; }
+  .btn-primary { flex: none; }
+  @media (max-width: 560px) { flex-direction: column; align-items: stretch; .btn-primary { justify-content: center; } }
+}
+
+.sc-progress {
+  margin-bottom: 1rem;
+  > span { display: block; height: 8px; border-radius: $radius-full; background: $gray-200; overflow: hidden; }
+  i { display: block; height: 100%; border-radius: inherit; background: $primary; transition: width 0.3s $ease; }
+  p { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.4rem; margin: 0.5rem 0 0; font-size: $font-size-sm; color: $gray-600; }
+  strong { color: $gray-900; font-variant-numeric: tabular-nums; }
+  em { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: 0.5rem; font-style: normal; font-weight: 600; color: $warn-text; }
+}
+
+.sc-find {
+  display: flex; gap: 0.5rem; margin-bottom: 0.9rem;
+  label {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.6rem; height: 48px; margin: 0; padding: 0 0.5rem 0 0.9rem;
+    border: 1.5px solid $gray-300; border-radius: $radius; background: $white; color: $gray-400;
+    &:focus-within { border-color: $primary; box-shadow: $ring; color: $primary; }
+    input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: none; font: inherit; font-size: 1rem; color: $gray-900; }
+    button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: $radius-full; background: $gray-100; color: $gray-600; cursor: pointer; }
+  }
+  .btn-secondary { height: 48px; flex: none; }
+}
+
+.sc-list {
+  margin: 0; padding: 0; list-style: none; border: 1px solid $gray-200; border-radius: $radius-lg; background: $white; overflow: hidden;
+  li { display: flex; align-items: center; gap: 0.75rem; min-height: 64px; padding: 0.5rem 0.75rem 0.5rem 1rem; & + li { border-top: 1px solid $gray-100; } }
+  .sc-name { flex: 1; min-width: 0; display: flex; flex-direction: column; strong { color: $gray-900; overflow-wrap: anywhere; } small { color: $gray-500; } }
+  .sc-add { flex: none; min-height: 40px; padding: 0 0.6rem; border: 0; border-radius: $radius; background: none; color: $primary; font: inherit; font-size: $font-size-sm; font-weight: 600; cursor: pointer; &:hover { background: $primary-light; } &:focus-visible { outline: none; box-shadow: $ring; } }
+  label { flex: none; display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+  label input { width: 92px; height: 46px; text-align: right; font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; &::placeholder { font-size: $font-size-sm; font-weight: 500; } }
+  .is-done label input { border-color: $success; background: $success-light; }
+  em { min-width: 3.2rem; font-style: normal; font-size: $font-size-sm; color: $gray-500; }
+  &.is-read b { font-variant-numeric: tabular-nums; em { font-weight: 400; } }
+  @media (max-width: 480px) { li { gap: 0.4rem; padding-left: 0.75rem; } label em { display: none; } label input { width: 78px; } .sc-add { padding: 0 0.35rem; max-width: 4.2rem; line-height: 1.2; } }
+}
+.sc-empty { display: grid; justify-items: center; gap: 0.5rem; padding: 2.5rem 1rem; border: 1px dashed $gray-300; border-radius: $radius-lg; color: $gray-600; text-align: center; svg { color: $success; } p { margin: 0; } }
+
+.sc-totals {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 1.25rem; border: 1px solid $gray-200; border-radius: $radius-lg; background: $white;
+  > div { padding: 1rem 1.15rem; & + div { border-left: 1px solid $gray-200; } }
+  dt { font-size: $font-size-sm; color: $gray-600; } dd { margin: 0.1rem 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; color: $gray-900; font-variant-numeric: tabular-nums; }
+  span { font-size: $font-size-sm; color: $gray-500; } .is-bad dd { color: $danger; }
+  @media (max-width: 640px) { grid-template-columns: 1fr 1fr; > div { padding: 0.8rem 0.9rem; } > div:first-child { grid-column: 1 / -1; } > div:nth-child(2) { border-left: 0; } > div + div { border-top: 1px solid $gray-200; } dd { font-size: 1.3rem; } }
+}
+.sc-found {
+  margin-bottom: 1.25rem;
+  h2 { margin: 0 0 0.5rem; font-size: 1.05rem; color: $gray-900; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid $gray-200; border-radius: $radius-lg; background: $white; font-size: $font-size-sm; }
+  th { padding: 0.65rem 1rem; text-align: left; font-weight: 600; color: $gray-600; } td { padding: 0.75rem 1rem; border-top: 1px solid $gray-100; color: $gray-800; font-variant-numeric: tabular-nums; }
+  .r { text-align: right; } small { display: block; color: $gray-500; }
+  td.sc-bad { font-weight: 700; color: $danger; } input { width: 20px; height: 20px; accent-color: $primary; }
+  .is-skipped td { color: $gray-400; font-weight: 400; }
+  @media (max-width: 640px) {
+    thead { display: none; } tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0.15rem 1rem; padding: 0.75rem 0.9rem; & + tr { border-top: 1px solid $gray-200; } }
+    td { display: flex; justify-content: space-between; align-items: center; padding: 0.1rem 0; border: 0; &:first-child { grid-column: 1 / -1; display: block; font-size: $font-size-base; } &:last-child { grid-column: 1 / -1; min-height: 32px; } &[data-label]::before { content: attr(data-label); color: $gray-500; font-weight: 400; } }
+  }
+}
+.sc-foot { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.25rem; }

@@ -1,0 +1,19 @@
+@use '../styles/variables' as *;
+
+.pg-intro { margin: 0 0 0.9rem; color: $gray-600; font-size: $font-size-sm; line-height: 1.5; }
+.pg-add { display: flex; flex: 1; gap: 0.5rem; input { flex: 1; min-width: 0; } .btn-primary { flex: none; } }
+.pg-list {
+  margin: 1rem 0 0; padding: 0; list-style: none;
+  li { display: flex; align-items: center; gap: 0.35rem; min-height: 60px; padding: 0.4rem 0; border-top: 1px solid $gray-200; > span { flex: 1; min-width: 0; display: flex; flex-direction: column; } }
+  strong { color: $gray-900; overflow-wrap: anywhere; } small { color: $gray-500; }
+  .icon-btn { display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0; border: 0; border-radius: $radius; background: none; color: $gray-600; font: inherit; font-size: $font-size-sm; font-weight: 600; cursor: pointer; &:hover { background: $gray-100; } &:focus-visible { outline: none; box-shadow: $ring; } }
+  .icon-btn.is-armed { padding: 0 0.6rem; background: $danger-light; color: $danger; }
+}
+.pg-count { margin: 0.25rem 0 0.35rem; font-size: $font-size-sm; font-weight: 600; color: $gray-900; }
+.pg-pick {
+  margin: 0; padding: 0; list-style: none;
+  li { display: flex; align-items: center; gap: 0.75rem; min-height: 48px; padding: 0.25rem 0; border-top: 1px solid $gray-100; }
+  span { flex: 1; min-width: 0; font-weight: 500; color: $gray-800; overflow-wrap: anywhere; } small { display: block; color: $gray-500; font-weight: 400; }
+  .icon-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: $radius; background: none; color: $gray-500; cursor: pointer; &:hover { background: $gray-100; color: $gray-900; } &:focus-visible { outline: none; box-shadow: $ring; } }
+}
+.pg-leave { flex: 1 1 auto; margin: 0; align-self: center; font-size: $font-size-sm; font-weight: 600; color: $gray-900; }

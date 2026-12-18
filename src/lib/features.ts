@@ -22,7 +22,10 @@ export type Feature =
   | 'bank_check'    // 0071: problems found on bank statements, explained
   | 'passport'      // 0072: Financial Passport for lenders
   | 'days_left'     // 0073: days of stock left on Products
-  | 'weekly_brief'; // 0073: Monday brief
+  | 'weekly_brief' // 0073: Monday brief
+  | 'stock_count'  // 0077
+  | 'deposits'     // 0078: pay small small, collect when finished
+  | 'daily_email'; // 0079: the evening summary by email
 
 const PLAN_LEVEL: Record<string, number> = {
   free: 1,
@@ -53,6 +56,9 @@ const FEATURE_LEVEL: Record<Feature, number> = {
   passport: 3,
   days_left: 2,
   weekly_brief: 2,
+  stock_count: 2,
+  deposits: 2,
+  daily_email: 2,
 };
 
 // A free trial counts as Business but does not open these (0073): a Passport
@@ -106,6 +112,8 @@ export function lockFor(tenant: PlanTenant | null | undefined, feature: Feature)
 export const ROUTE_FEATURE: Record<string, Feature> = {
   '/assistant': 'assistant',
   '/quotes': 'quotes',
+  '/stock-count': 'stock_count',
+  '/deposits': 'deposits',
   '/deliveries': 'deliveries',
   '/money': 'accounting',
   '/passport': 'passport',
@@ -123,6 +131,9 @@ export const FEATURE_NAME: Partial<Record<Feature, string>> = {
   debt_reminders: 'Debt reminders',
   days_left: 'Days of stock left',
   weekly_brief: 'Monday brief',
+  stock_count: 'Stock count',
+  deposits: 'Customer deposits',
+  daily_email: 'Evening summary by email',
   accounting: 'Bank & Cash',
   cash_forecast: 'Cash ahead',
   bank_check: 'Bank check',

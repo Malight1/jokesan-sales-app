@@ -444,6 +444,7 @@ function ReportView({ tab }: { tab: Tab }) {
     { label: `You owe suppliers${bs.creditor_count ? ` (${bs.creditor_count})` : ''}`, value: Number(bs.creditors) },
     ...(Number(bs.vat_net) > 0 ? [{ label: 'VAT owed to the tax office', value: Number(bs.vat_net) }] : []),
     { label: 'Store credit customers can spend', value: Number(bs.store_credit) },
+    ...(Number(bs.deposits || 0) > 0 ? [{ label: 'Deposits from customers who have not collected', value: Number(bs.deposits) }] : []),
     { label: 'Loans still to pay back', value: Number(bs.loans) },
   ] : [];
   const bsOwesTotal = bsOwes.reduce((s, r) => s + r.value, 0);

@@ -31,6 +31,8 @@ const mockLevel = (id: string) => ({
 jest.mock('../../lib/api', () => ({
   sales: { create: jest.fn(), docNo: jest.fn(), findByDocNo: jest.fn(), transferAccounts: () => Promise.resolve([]) },
   finishedGoods: { list: () => Promise.resolve(mockGoods) },
+  productGroups: { list: () => Promise.resolve([]) },
+  deposits: { reserved: () => Promise.resolve([]) },
   customers: { list: () => Promise.resolve([]) },
   customFieldDefs: { forEntity: () => Promise.resolve([]) },
   lookups: { paymentTypes: () => Promise.resolve([{ id: 'cash', name: 'Cash' }, { id: 'credit', name: 'Credit' }]) },

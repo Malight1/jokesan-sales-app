@@ -4,6 +4,8 @@ import { MoneyEntryKind, MoneyKind } from './api';
 export const CATEGORY_LABEL: Record<string, string> = {
   customer_payment: 'Customer payments',
   refund: 'Refunds to customers',
+  deposit_in: 'Customer deposits',
+  deposit_back: 'Deposits paid back',
   supplier_payment: 'Paid to suppliers',
   expense: 'Expenses',
   till_pay_in: 'Paid into tills',

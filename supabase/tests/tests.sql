@@ -5331,4 +5331,189 @@ begin
   perform t_rec('a sale from someone who has left waits for the owner', v_r->>'status' = 'review', v_r::text);
 end $$;
 
+-- ---------- 0077-0079: stock count, groups, deposits, daily report ----------
+do $$
+declare
+  v_owner uuid := '00000000-0000-0000-0000-000000000001';
+  v_store uuid := '00000000-0000-0000-0000-000000000003';
+  v_bisi  uuid := gen_random_uuid();
+  v_t     uuid := t_id('tenant'); v_lagos uuid := t_id('lagos'); v_soap uuid := t_id('soap');
+  v_mat   uuid; v_cash uuid; v_tr uuid; v_credit uuid; v_reg uuid; v_shift uuid; v_grp uuid; v_c uuid; v_c2 uuid; v_j jsonb; v_r jsonb;
+  v_base numeric; v_cust uuid; v_dep uuid; v_dep2 uuid; v_sale uuid; v_led numeric; v_exp jsonb; v_ref uuid := gen_random_uuid();
+  v_list numeric; v_bal jsonb; v_before jsonb; v_staff jsonb; v_credit0 numeric; v_void uuid; v_items jsonb; v_avail numeric;
+begin
+  perform t_su();
+  perform t_plan('business');
+  select id into v_cash from payment_types where tenant_id = v_t and method_group = 'cash' limit 1;
+  select id into v_tr from payment_types where tenant_id = v_t and method_group = 'transfer' limit 1;
+  select id into v_credit from payment_types where tenant_id = v_t and name ~* 'credit' limit 1;
+  insert into staff_invites (tenant_id, email, role, branch_id) values (v_t, 'bisi.till@jokesan.ng', 'sales', v_lagos);
+  insert into auth.users (id, email, raw_user_meta_data) values (v_bisi, 'bisi.till@jokesan.ng', '{"full_name":"Bisi Till"}');
+  update profiles set role = 'cashier' where id = v_bisi;
+  insert into registers (tenant_id, branch_id, name) values (v_t, v_lagos, 'Bisi till') returning id into v_reg;
+  update custom_field_defs set required = false where tenant_id = v_t;
+  insert into customers (tenant_id, first_name, phone) values (v_t, 'Deposit Dayo', '0801') returning id into v_cust;
+  perform t_as(v_owner);
+  perform public.adjust_stock(v_lagos, 'finished_good', v_soap, 100, 50, 'Opening balance');
+  perform t_su();
+  update profiles set branch_id = v_lagos where id = v_store;
+  v_base := t_stock(v_lagos, v_soap);
+
+  -- groups
+  perform t_as(v_store);
+  insert into product_groups (name) values ('Soap') returning id into v_grp;
+  perform t_rec('the storekeeper can group products', public.set_product_group(array[v_soap], v_grp) = 1);
+  perform t_err('no two groups with the same name', $q$insert into product_groups (name) values (' soap ')$q$, 'duplicate');
+  perform t_as(v_bisi);
+  perform t_err('a cashier can''t', format('select public.set_product_group(array[%L::uuid], null)', v_soap), 'not allowed');
+  perform t_rec('but sees them', (select count(*) = 1 from product_groups));
+
+  -- counting
+  perform t_as(v_store);
+  v_c := public.stock_count_start('finished_good', v_grp, v_lagos);
+  perform t_err('one count at a time per branch', format('select public.stock_count_start(%L, null, %L::uuid)', 'finished_good', v_lagos), 'already a count');
+  perform public.stock_count_save(v_c, v_soap, v_base - 1);
+  perform public.stock_count_save(v_c, v_soap, v_base - 4);
+  v_j := public.stock_count_view(v_c);
+  perform t_rec('staff are not told what the app expects', jsonb_array_length(v_j->'lines') = 1 and not (v_j->'lines'->0 ? 'expected') and not (v_j->>'sees_expected')::boolean, v_j::text);
+  perform t_rec('or what is missing on the list', (select short_value is null from public.stock_counts_list() where id = v_c));
+  perform t_err('or read the table', 'select * from stock_count_lines', 'permission denied');
+  perform public.stock_count_submit(v_c);
+  perform t_err('a sent count can''t be changed', format('select public.stock_count_save(%L::uuid, %L::uuid, 5)', v_c, v_soap), 'sent to the owner');
+  perform t_err('staff can''t correct the stock', format('select public.stock_count_finish(%L::uuid)', v_c), 'Only the owner');
+  perform t_err('or cancel it now', format('select public.stock_count_cancel(%L::uuid)', v_c), 'Only the owner');
+  -- two are sold while it waits: not missing, and not taken off twice
+  perform t_as(v_owner);
+  v_sale := public.create_sale(null, public.shop_today(), v_cash, 999999, t_items(v_soap, 2, 5000)::jsonb, 0, v_lagos);
+  v_j := public.stock_count_view(v_c);
+  perform t_rec('the owner sees what was expected then', (v_j->'lines'->0->>'expected')::numeric = v_base, v_j::text);
+  perform t_rec('and what it is worth', (select short_value > 0 and over_value = 0 from public.stock_counts_list() where id = v_c));
+  v_r := public.stock_count_finish(v_c);
+  perform t_su();
+  perform t_rec('stock goes down by the 4 missing, after the 2 sold', t_stock(v_lagos, v_soap) = v_base - 6 and (v_r->>'corrected')::int = 1, v_r::text);
+  perform t_rec('as an adjustment anyone can trace', exists (select 1 from stock_adjustments where tenant_id = v_t and reason like 'Stock count %COUNT-%' and qty_delta = -4));
+  perform t_as(v_owner);
+  perform t_err('a finished count can''t run twice', format('select public.stock_count_finish(%L::uuid)', v_c), 'finished');
+  select id into v_mat from materials where tenant_id = v_t limit 1;
+  v_c2 := public.stock_count_start('material', null, v_lagos);
+  perform t_ok('raw materials can be counted', format('select public.stock_count_save(%L::uuid, %L::uuid, 3)', v_c2, v_mat));
+  perform t_err('but not a product on that count', format('select public.stock_count_save(%L::uuid, %L::uuid, 3)', v_c2, v_soap), 'does not belong');
+  perform public.stock_count_submit(v_c2);
+  perform public.stock_count_reopen(v_c2);
+  perform public.stock_count_save(v_c2, v_mat, 5);
+  perform public.stock_count_submit(v_c2);
+  perform t_ok('and corrected, up or down', format('select public.stock_count_finish(%L::uuid)', v_c2));
+  perform t_rec('to what was counted', (select qty = 5 from public.stock_levels(v_lagos) where product_id = v_mat));
+
+  -- deposits
+  perform t_su();
+  v_avail := t_stock(v_lagos, v_soap);
+  select selling_price into v_list from finished_goods where id = v_soap;
+  perform t_as(v_owner);
+  v_bal := public.report_balance_sheet();
+  perform t_as(v_bisi);
+  v_items := t_items(v_soap, 2, 5000)::jsonb;
+  perform t_err('a cashier needs her till open for a deposit',
+    format('select public.deposit_create(%L::uuid, %L::jsonb, 3000, %L::uuid)', v_cust, v_items, v_cash), 'Open your till');
+  v_shift := public.open_shift(v_reg, 1000);
+  v_dep := public.deposit_create(v_cust, v_items, 3000, v_cash, null, current_date + 30, 'Wedding', null, null, v_ref);
+  perform t_rec('sent twice, taken once', public.deposit_create(v_cust, v_items, 3000, v_cash, null, null, null, null, null, v_ref) = v_dep);
+  perform t_err('a deposit needs a name', format('select public.deposit_create(null, %L::jsonb, 100, %L::uuid)', v_items, v_cash), 'Pick the customer');
+  perform t_err('credit is not a deposit', format('select public.deposit_pay(%L::uuid, 100, %L::uuid)', v_dep, v_credit), 'real money');
+  perform t_err('a price cut needs a manager, as at the till',
+    format('select public.deposit_create(%L::uuid, %L::jsonb, 10, %L::uuid)', v_cust, t_items(v_soap, 1, 10), v_cash), 'manager''s PIN');
+  perform t_err('no direct writes', format('update deposits set paid = 999999 where id = %L', v_dep), 'permission denied');
+  perform t_err('can''t collect half paid', format('select public.deposit_collect(%L::uuid)', v_dep), 'still to be paid');
+  perform t_err('or pay too much', format('select public.deposit_pay(%L::uuid, 99999999, %L::uuid)', v_dep, v_cash), 'left to pay');
+  v_j := public.x_report();
+  perform t_rec('the cash is expected in her till', (v_j->'expected'->>'cash')::numeric = 4000 and (v_j->'expected'->>'deposit_cash')::numeric = 3000
+    and (v_j->'expected'->>'cash_sales')::numeric = 0, (v_j->'expected')::text);
+  perform t_rec('two are put aside', (select qty = 2 from public.deposit_reserved(v_lagos) where finished_good_id = v_soap));
+  perform t_su();
+  perform t_rec('no stock has left and nothing is sold', t_stock(v_lagos, v_soap) = v_avail and not exists (select 1 from sales_orders where customer_id = v_cust));
+  perform t_rec('it is in Bank & Cash', (select sum(amount) = 3000 from money_ledger where source_table = 'deposit_payments' and tenant_id = v_t));
+  perform t_as(v_owner);
+  v_before := public.report_balance_sheet();
+  perform t_rec('the balance sheet owes it to the customer, and cash is up the same',
+    (v_before->>'deposits')::numeric = 3000 and (v_before->>'cash_total')::numeric - (v_bal->>'cash_total')::numeric = 3000, v_before::text);
+  perform t_as(v_bisi);
+  select total - paid into v_led from deposits where id = v_dep;
+  perform public.deposit_pay(v_dep, v_led, v_tr, 'TRF1');
+  perform t_su();
+  -- the price has tripled since: they still pay what was agreed
+  update finished_goods set selling_price = 15000 where id = v_soap;
+  perform t_as(v_bisi);
+  v_sale := public.deposit_collect(v_dep);
+  perform t_rec('collecting twice gives the same sale', public.deposit_collect(v_dep) = v_sale);
+  perform t_err('a later sale still has its discount limit',
+    format('select public.create_sale(null, current_date, %L::uuid, 100, %L::jsonb, 0, %L::uuid)', v_cash, t_items(v_soap, 1, 100), v_lagos), 'manager''s PIN');
+  perform t_su();
+  perform t_rec('a paid sale at the agreed price, and stock leaves now',
+    (select total_amount = d.total and balance = 0 and payment_status = 'full' and s.created_by = v_bisi from sales_orders s join deposits d on d.sale_id = s.id where s.id = v_sale)
+    and t_stock(v_lagos, v_soap) = v_avail - 2);
+  perform t_rec('no credit is left over', (select credit_balance = 0 from customers where id = v_cust));
+  perform t_rec('money is counted once', (select sum(l.amount) = (select total from deposits where id = v_dep) from money_ledger l
+     where l.tenant_id = v_t and (l.source_table = 'deposit_payments' or l.source_id in (select id from sale_payments where sales_order_id = v_sale))));
+  perform t_as(v_bisi);
+  v_dep2 := public.deposit_create(v_cust, t_items(v_soap, 1, 15000)::jsonb, 500, v_cash);
+  perform t_err('a cashier can''t cancel one', format('select public.deposit_cancel(%L::uuid, %L, %L::uuid, %L)', v_dep2, 'refund', v_cash, 'x'), 'Only the owner');
+  perform t_as(v_owner);
+  perform t_err('cancelling needs a reason', format('select public.deposit_cancel(%L::uuid, %L, %L::uuid, %L)', v_dep2, 'refund', v_cash, ' '), 'Say why');
+  perform public.deposit_cancel(v_dep2, 'credit', null, 'Changed their mind');
+  perform t_rec('the money can stay as credit', (select credit_balance = 500 from customers where id = v_cust)
+    and (public.report_balance_sheet()->>'deposits')::numeric = 0);
+  perform t_as(v_bisi);
+  v_dep2 := public.deposit_create(v_cust, t_items(v_soap, 1, 15000)::jsonb, 700, v_cash);
+  perform t_as(v_owner);
+  perform public.deposit_cancel(v_dep2, 'refund', v_cash, 'Changed their mind');
+  perform t_rec('or go back', (select sum(amount) = 0 from deposit_payments where deposit_id = v_dep2));
+  perform t_su();
+  perform public.money_rebuild(v_t);
+  perform t_rec('a rebuild of Bank & Cash keeps deposits', (select count(*) = 5 from money_ledger where tenant_id = v_t and source_table = 'deposit_payments'),
+    (select count(*)::text from money_ledger where tenant_id = v_t and source_table = 'deposit_payments'));
+
+  -- the daily report
+  perform t_as(v_bisi);
+  v_sale := public.create_sale(v_cust, public.shop_today(), v_cash, 10000, t_items(v_soap, 1, 15000)::jsonb, 0, v_lagos);
+  perform t_err('a cashier can''t open the daily report', 'select public.daily_report()', 'Only the owner');
+  perform t_as(v_owner);
+  v_void := public.create_sale(null, public.shop_today(), v_cash, 15000, t_items(v_soap, 1, 15000)::jsonb, 0, v_lagos);
+  v_before := public.daily_report();
+  perform public.void_sale(v_void);
+  v_j := public.daily_report();
+  perform t_rec('a cancelled sale comes off the day, and is listed with who did it',
+    (v_before->'sales'->>'total')::numeric - (v_j->'sales'->>'total')::numeric >= 15000 and jsonb_array_length(v_j->'voids') >= 1
+    and v_j->'voids'->(jsonb_array_length(v_j->'voids') - 1)->>'who' is not null, (v_j->'voids')::text);
+  select x into v_staff from jsonb_array_elements(v_j->'staff') x where (x->>'id')::uuid = v_bisi;
+  -- cash: 3000 + 500 + 700 deposits + 10000 sale
+  perform t_rec('each person has their own day', (v_staff->>'sales_count')::int = 2 and (v_staff->>'cash')::numeric = 14200
+    and (v_staff->>'transfer')::numeric = v_led and (v_staff->>'credit')::numeric >= 5000, v_staff::text);
+  perform t_rec('the staff figures add up to the shop''s',
+    (select sum((x->>'sales_total')::numeric) from jsonb_array_elements(v_j->'staff') x) = (v_j->'sales'->>'total')::numeric
+    and (select sum((x->>'money_in')::numeric) from jsonb_array_elements(v_j->'staff') x) = (v_j->'money_in'->>'total')::numeric, v_j::text);
+  perform t_rec('methods add up to the money in',
+    (select sum((x->>'amount')::numeric) from jsonb_array_elements(v_j->'money_in'->'methods') x) = (v_j->'money_in'->>'total')::numeric);
+  perform t_rec('her till is on it, still open', exists (select 1 from jsonb_array_elements(v_j->'tills') x where (x->>'who_id')::uuid = v_bisi and x->>'status' = 'open'));
+  perform t_rec('one branch can be picked', (public.daily_report(public.shop_today(), t_id('abuja'))->'sales'->>'total')::numeric < (v_j->'sales'->>'total')::numeric);
+  perform t_rec('a day with nothing is zeros, not an error', (public.daily_report(date '2020-01-01')->'sales'->>'total')::numeric = 0);
+
+  -- the evening email
+  perform t_err('the app can''t claim emails', 'select * from public.claim_daily_summaries()', 'permission denied');
+  perform t_as(v_bisi);
+  perform t_err('staff can''t turn it on', 'select public.set_daily_email(true)', 'Only the owner');
+  perform t_as(v_owner);
+  perform public.set_daily_email(true, 0);
+  perform t_su();
+  perform t_rec('it goes to the owner with the day''s figures',
+    (select cardinality(emails) >= 1 and (report->'sales'->>'total')::numeric > 0 from public.claim_daily_summaries() where tenant_id = v_t));
+  perform t_rec('once a day', not exists (select 1 from public.claim_daily_summaries()));
+  perform public.release_daily_summary(v_t, public.shop_today());
+  perform t_plan('free');
+  perform t_rec('not on the Free plan', not exists (select 1 from public.claim_daily_summaries()));
+  perform t_as(v_owner);
+  perform t_err('nor stock counts', 'select public.stock_count_start(''finished_good'')', 'Growth plan');
+  perform t_su();
+  perform t_plan('business');
+end $$;
+
 select name, pass, detail from t_results order by n;

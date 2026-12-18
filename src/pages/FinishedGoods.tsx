@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, X, Pencil, Trash2, ScanLine, Wand2, Printer, SlidersHorizontal, PackagePlus } from 'lucide-react';
+import { Plus, X, Pencil, Trash2, ScanLine, Wand2, Printer, SlidersHorizontal, PackagePlus, LayoutGrid } from 'lucide-react';
 import StockViews, { StockQty } from '../components/StockViews';
 import ItemCard from '../components/ItemCard';
 import { pluralUnit } from '../lib/units';
-import { finishedGoods as goodsApi, stock, customFieldDefs, alerts as alertsApi, FinishedGood, StockLevel, CustomFieldDef, SalesRate } from '../lib/api';
+import { finishedGoods as goodsApi, productGroups, ProductGroup, stock, customFieldDefs, alerts as alertsApi, FinishedGood, StockLevel, CustomFieldDef, SalesRate } from '../lib/api';
 import { daysLeft, daysLeftText } from '../lib/stockDays';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
@@ -25,6 +25,7 @@ import { PlanChip } from '../components/PlanHint';
 import { isRetail, label } from '../retail';
 import { useOpenFromUrl } from '../lib/useOpenFromUrl';
 import Modal from '../components/Modal';
+import ProductGroupsModal from '../components/ProductGroupsModal';
 
 const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString();
 // Opening stock goes through Adjust Stock (migration 0020) so it lands at a
@@ -37,6 +38,8 @@ const emptyForm = {
   track_batches: false, shelf_life_days: 0, pick_rule: 'fifo' as 'fifo' | 'fefo', batch_prefix: '', nafdac_no: '',
   // E-invoicing (NRS) readiness (migration 0035, Phase 7c)
   tax_category: '', classification_code: '',
+  // Product group and till button (0077)
+  group_id: '', till_button: false,
   custom_fields: {} as Record<string, any>,
 };
 
@@ -62,6 +65,12 @@ export default function FinishedGoods() {
   const showDaysLeft = hasFeature(tenant, 'days_left');
   const rateQ = useQuery<SalesRate[]>(() => showDaysLeft ? alertsApi.salesRate(multi ? myBranchId : null).catch(() => []) : Promise.resolve([]), [multi, myBranchId, showDaysLeft]);
   const rateOf = useMemo(() => new Map((rateQ.data ?? []).map(r => [r.finished_good_id, Number(r.daily_avg)])), [rateQ.data]);
+  const groupsQ = useQuery<ProductGroup[]>(() => productGroups.list(), []);
+  const groups = groupsQ.data ?? [];
+  const groupName = (id?: string | null) => groups.find(g => g.id === id)?.name;
+  const [groupFilter, setGroupFilter] = useState('');
+  const [showGroups, setShowGroups] = useState(false);
+  const [newGroup, setNewGroup] = useState<string | null>(null);
   const createMut = useMutation(goodsApi.create);
   const updateMut = useMutation((id: string, g: Partial<FinishedGood>) => goodsApi.update(id, g));
   const removeMut = useMutation(goodsApi.remove);
@@ -87,16 +96,18 @@ export default function FinishedGoods() {
   const qtyAt = (id: string) => (branchId: string) =>
     levelsQ.data ? qtyByProduct(fgLevels, branchId).get(id) ?? 0 : 0;
 
-  const openCreate = () => { setEditRow(null); setForm(emptyForm); setShowModal(true); };
+  const openCreate = () => { setEditRow(null); setNewGroup(null); setForm(emptyForm); setShowModal(true); };
   useOpenFromUrl('new-product', openCreate, canEditStock);
   const openEdit = (g: FinishedGood) => {
     setEditRow(g);
+    setNewGroup(null);
     setForm({
       name: g.name, unit: g.unit ?? 'pcs', selling_price: g.selling_price, min_stock_level: g.min_stock_level,
       default_markup: g.default_markup, barcode: g.barcode ?? '', openingQty: 0, openingCost: 0,
       track_batches: !!g.track_batches, shelf_life_days: g.shelf_life_days ?? 0, pick_rule: g.pick_rule ?? 'fifo',
       batch_prefix: g.batch_prefix ?? '', nafdac_no: g.nafdac_no ?? '',
       tax_category: g.tax_category ?? '', classification_code: g.classification_code ?? '',
+      group_id: g.group_id ?? '', till_button: !!g.till_button,
       custom_fields: g.custom_fields ?? {},
     });
     setShowModal(true);
@@ -109,6 +120,8 @@ export default function FinishedGoods() {
   const schemaHasBatches = (rows ?? []).some(r => 'track_batches' in r);
   const schemaHasCustomFields = (rows ?? []).some(r => 'custom_fields' in r);
   const schemaHasEinvoiceFields = (rows ?? []).some(r => 'tax_category' in r);
+
+  const schemaHasGroups = !rows?.length || rows.some(r => 'till_button' in r);
 
   // A shop's product needs a price before the till can sell it, and its
   // opening stock needs a real cost or every sale of it reports a made-up
@@ -139,7 +152,7 @@ export default function FinishedGoods() {
     e.preventDefault();
     if (formBlocker) { toast.error(formBlocker + '.'); return; }
     const { openingQty, openingCost, barcode, track_batches, shelf_life_days, pick_rule, batch_prefix, nafdac_no,
-            tax_category, classification_code, custom_fields, name, ...rest } = form;
+            tax_category, classification_code, group_id, till_button, custom_fields, name, ...rest } = form;
     const editable = { ...rest, name: name.trim() };
     const batchFields = {
       track_batches, pick_rule,
@@ -148,7 +161,15 @@ export default function FinishedGoods() {
       nafdac_no: nafdac_no.trim() || null,
     };
     const touchedBatch = track_batches || pick_rule !== 'fifo' || shelf_life_days > 0 || !!batch_prefix.trim() || !!nafdac_no.trim();
+    let groupId = group_id || null;
+    if (newGroup?.trim()) {
+      const same = groups.find(g => g.name.trim().toLowerCase() === newGroup.trim().toLowerCase());
+      try { groupId = (same ?? await productGroups.create(newGroup)).id; }
+      catch (err: any) { toast.error(err?.message ?? 'That group could not be added.'); return; }
+      groupsQ.refetch();
+    }
     const payload = {
+      ...(schemaHasGroups && (rows?.length || groupId || till_button) ? { group_id: groupId, till_button } : {}),
       ...editable, barcode: barcode.trim() || null,
       ...(schemaHasBatches || touchedBatch ? batchFields : {}),
       ...(schemaHasEinvoiceFields ? { tax_category: tax_category.trim() || null, classification_code: classification_code.trim() || null } : {}),
@@ -211,7 +232,7 @@ export default function FinishedGoods() {
     { key: 'noprice', label: 'No price', count: all.filter(noPrice).length, tone: 'danger' as const, test: noPrice },
   ].filter(v => v.key === 'all' || v.key === 'low' || v.key === 'out' || v.count > 0);
   const activeView = VIEWS.find(v => v.key === view) ?? VIEWS[0];
-  const shownRows = rows ? rows.filter(activeView.test) : rows;
+  const shownRows = rows ? rows.filter(g => activeView.test(g) && (!groupFilter || (groupFilter === 'none' ? !g.group_id : g.group_id === groupFilter))) : rows;
 
   const valueOf = (g: FinishedGood) => (showCost ? costAt.get(g.id) ?? 0 : g.selling_price * g.qty_balance);
   const totalValue = all.reduce((t, g) => t + valueOf(g), 0);
@@ -223,7 +244,7 @@ export default function FinishedGoods() {
       render: g => (
         <span className="item-cell">
           <strong>{g.name}</strong>
-          <small>{[g.barcode, g.unit ? `per ${g.unit}` : ''].filter(Boolean).join(' · ')}</small>
+          <small>{[groupName(g.group_id), g.barcode, g.unit ? `per ${g.unit}` : ''].filter(Boolean).join(' · ')}</small>
         </span>
       ) },
     { key: 'selling_price', header: 'Price', align: 'right', value: g => g.selling_price,
@@ -312,7 +333,17 @@ export default function FinishedGoods() {
         exportName="finished-goods"
         exportTitle={label(retail, 'Finished Goods', 'Inventory')}
         rowActions={canEditStock ? rowActions : undefined}
-        toolbarExtra={<button className="btn-secondary btn-sm" onClick={printLabels}><Printer size={14} /> Print Labels</button>}
+        toolbarExtra={<>
+          {groups.length > 0 && (
+            <select className="input-sm" value={groupFilter} onChange={e => setGroupFilter(e.target.value)} aria-label="Show one group">
+              <option value="">All groups</option>
+              {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              <option value="none">Not in a group</option>
+            </select>
+          )}
+          {canEditStock && schemaHasGroups && <button className="btn-secondary btn-sm" onClick={() => setShowGroups(true)} data-tour="prod-groups"><LayoutGrid size={14} /> Groups</button>}
+          <button className="btn-secondary btn-sm" onClick={printLabels}><Printer size={14} /> Print Labels</button>
+        </>}
         emptyMessage={activeView.key === 'all'
           ? 'No products yet. Add your first one, or bring them all in from a spreadsheet on Import Data.'
           : activeView.key === 'low' ? 'Nothing is running low.' : activeView.key === 'out' ? 'Nothing is out of stock.' : 'Nothing here.'}
@@ -387,6 +418,34 @@ export default function FinishedGoods() {
                     {!retail && <small className="form-hint">Left at 0, production sets it from cost × markup.</small>}
                   </div>
                 </div>
+
+                {schemaHasGroups && (
+                  <>
+                    <h3 className="form-section">At the till</h3>
+                    <div className="grid-2">
+                      <div className="form-group">
+                        <label htmlFor="fg-group">Group (optional)</label>
+                        {newGroup === null ? (
+                          <select id="fg-group" value={form.group_id} onChange={e => { if (e.target.value === 'new') setNewGroup(''); else setForm(f => ({ ...f, group_id: e.target.value })); }}>
+                            <option value="">No group</option>
+                            {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                            <option value="new">New group…</option>
+                          </select>
+                        ) : (
+                          <div className="input-with-tools">
+                            <input id="fg-group" autoFocus value={newGroup} maxLength={40} placeholder={retail ? 'e.g. Drinks' : 'e.g. Liquid soap'} onChange={e => setNewGroup(e.target.value)} />
+                            <button type="button" className="btn-secondary btn-sm" onClick={() => setNewGroup(null)}>Choose instead</button>
+                          </div>
+                        )}
+                        <small className="form-hint">You make your own groups. At the till, staff tap one to see only those products.</small>
+                      </div>
+                      <label className="form-check">
+                        <input type="checkbox" checked={form.till_button} onChange={e => setForm(f => ({ ...f, till_button: e.target.checked }))} />
+                        <span>Give it a button at the till<small className="form-hint">For things with no barcode, like bread or sachet water.</small></span>
+                      </label>
+                    </div>
+                  </>
+                )}
 
                 <h3 className="form-section">Stock</h3>
                 {editRow ? (
@@ -541,6 +600,10 @@ export default function FinishedGoods() {
           onClose={() => setAdjustRow(null)}
           onDone={() => { setAdjustRow(null); reload(); }}
         />
+      )}
+
+      {showGroups && (
+        <ProductGroupsModal groups={groups} goods={rows ?? []} eg={retail ? 'Drinks' : 'Liquid soap'} onClose={() => setShowGroups(false)} onChanged={() => { groupsQ.refetch(); refetch(); }} />
       )}
 
       {deleteRow && (

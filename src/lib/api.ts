@@ -62,6 +62,9 @@ export interface FinishedGood {
   // E-invoicing (NRS) readiness (migration 0035, Phase 7c).
   tax_category?: string | null;
   classification_code?: string | null;
+  // Product group and till button (0077).
+  group_id?: string | null;
+  till_button?: boolean;
 }
 export interface SalesOrder {
   id: string; transaction_date: string; customer_id: string | null;
@@ -323,6 +326,123 @@ export const finishedGoods = {
     if (r.error) throw new Error(r.error.message);
     return r.data as FinishedGood | null;
   },
+};
+
+// ============================================================
+// PRODUCT GROUPS AND STOCK COUNT (0077)
+// ============================================================
+export interface ProductGroup { id: string; name: string }
+export const productGroups = {
+  // An older database simply has none.
+  list: async (): Promise<ProductGroup[]> => {
+    const r = await supabase.from('product_groups').select('id, name').order('name');
+    return r.error ? [] : (r.data ?? []) as ProductGroup[];
+  },
+  create: (name: string) => run<ProductGroup>(supabase.from('product_groups').insert({ name: name.trim() }).select('id, name').single()),
+  rename: (id: string, name: string) => del(supabase.from('product_groups').update({ name: name.trim() }).eq('id', id)),
+  remove: (id: string) => del(supabase.from('product_groups').delete().eq('id', id)),
+  assign: (productIds: string[], groupId: string | null) => rpc<number>('set_product_group', { p_products: productIds, p_group: groupId }),
+};
+
+export type CountKind = 'finished_good' | 'material';
+export type CountStatus = 'open' | 'review' | 'done' | 'cancelled';
+export interface CountLine {
+  product_id: string; name: string; unit: string | null; counted: number; counted_at: string; counted_by: string | null;
+  // Only the owner and accounts are sent these.
+  expected?: number; unit_cost?: number; applied?: number | null;
+}
+export interface StockCountView {
+  id: string; doc_no: string; kind: CountKind; status: CountStatus; group_id: string | null; group_name: string | null;
+  branch_id: string; branch_name: string; started_at: string; submitted_at: string | null; closed_at: string | null;
+  started_by: string | null; submitted_by: string | null; closed_by: string | null; mine: boolean; sees_expected: boolean; lines: CountLine[];
+}
+export interface StockCountRow {
+  id: string; doc_no: string; kind: CountKind; status: CountStatus; group_name: string | null; branch_name: string; started_by: string | null;
+  started_at: string; closed_at: string | null; items: number; short_value: number | null; over_value: number | null;
+}
+export const stockCounts = {
+  list: () => rpc<StockCountRow[]>('stock_counts_list'),
+  view: (id: string) => rpc<StockCountView>('stock_count_view', { p_count: id }),
+  start: (kind: CountKind, groupId: string | null, branchId: string | null) =>
+    rpc<string>('stock_count_start', { p_kind: kind, p_group: groupId, p_branch: branchId }),
+  save: (id: string, productId: string, counted: number | null) => rpcVoid('stock_count_save', { p_count: id, p_product: productId, p_counted: counted }),
+  submit: (id: string) => rpcVoid('stock_count_submit', { p_count: id }),
+  reopen: (id: string) => rpcVoid('stock_count_reopen', { p_count: id }),
+  cancel: (id: string) => rpcVoid('stock_count_cancel', { p_count: id }),
+  finish: (id: string, skip: string[]) => rpc<{ corrected: number; short_value: number; over_value: number }>('stock_count_finish', { p_count: id, p_skip: skip }),
+};
+
+// ============================================================
+// CUSTOMER DEPOSITS (0078)
+// ============================================================
+export interface DepositItem { finished_good_id: string; name: string; quantity: number; unit_price: number }
+export interface Deposit {
+  id: string; doc_no: string; customer_id: string; branch_id: string; items: DepositItem[]; subtotal: number; vat_rate: number; vat_amount: number;
+  total: number; paid: number; collect_by: string | null; note: string | null; status: 'open' | 'collected' | 'cancelled';
+  sale_id: string | null; created_by: string | null; created_at: string; closed_at: string | null; close_note: string | null;
+}
+export interface DepositPayment {
+  id: string; deposit_id: string; amount: number; payment_type_id: string | null; reference: string | null; payment_date: string; created_by: string | null; created_at: string;
+}
+export const deposits = {
+  list: () => runAll<Deposit>((f, t) => supabase.from('deposits').select('*').order('created_at', { ascending: false }).range(f, t)),
+  payments: (id: string) => run<DepositPayment[]>(supabase.from('deposit_payments').select('*').eq('deposit_id', id).order('created_at')),
+  create: async (p: {
+    customerId: string; items: { finished_good_id: string; quantity: number; unit_price: number }[]; amount: number; paymentTypeId: string;
+    reference?: string; collectBy?: string; note?: string; branchId?: string | null; approval?: { userId: string; pin: string } | null; ref: string;
+  }) => rpc<string>('deposit_create', {
+    p_customer: p.customerId, p_items: p.items, p_amount: p.amount, p_payment_type: p.paymentTypeId, p_reference: p.reference || null,
+    p_collect_by: p.collectBy || null, p_note: p.note || null, p_branch: p.branchId ?? null, p_ref: p.ref, ...(await approvalArgs(p.approval)),
+  }),
+  pay: (id: string, amount: number, paymentTypeId: string, reference: string, ref: string) =>
+    rpcVoid('deposit_pay', { p_deposit: id, p_amount: amount, p_payment_type: paymentTypeId, p_reference: reference || null, p_ref: ref }),
+  collect: (id: string) => rpc<string>('deposit_collect', { p_deposit: id }),
+  cancel: (id: string, how: 'refund' | 'credit', paymentTypeId: string | null, note: string) =>
+    rpcVoid('deposit_cancel', { p_deposit: id, p_how: how, p_payment_type: paymentTypeId, p_note: note }),
+  // Put aside for customers, so the till doesn't sell it twice.
+  reserved: async (branchId: string | null): Promise<{ finished_good_id: string; qty: number }[]> => {
+    const r = await supabase.rpc('deposit_reserved', { p_branch: branchId });
+    return r.error ? [] : (r.data ?? []) as { finished_good_id: string; qty: number }[];
+  },
+};
+
+// ============================================================
+// DAILY REPORT (0079)
+// ============================================================
+export interface DayStaff {
+  id: string; name: string; role: string | null; sales_count: number; sales_total: number; items: number; discount: number;
+  first_sale: string | null; last_sale: string | null; credit: number; money_in: number; cash: number; transfer: number; card: number;
+  deposits: number; refunds: number; returns_count: number; returns: number; voids_count: number; voids: number; expenses: number;
+  stock_removed: number; variance: number | null; offline_count: number;
+}
+export interface DayTill {
+  id: string; who: string | null; who_id: string | null; doc_no: string | null; status: 'open' | 'closed'; opened_at: string; closed_at: string | null;
+  expected: number | null; counted: number | null; variance: number | null;
+}
+export interface DailyReportData {
+  day: string;
+  sales: { count: number; total: number; items: number; discount: number; returns: number; returns_count: number; profit: number; credit: number; credit_count: number };
+  last_week: number;
+  money_in: { total: number; old_debt: number; deposits: number; refunds: number; methods: { name: string; group: string; amount: number }[] };
+  expenses: { total: number; list: { what: string; amount: number; who: string | null }[] };
+  tills: DayTill[];
+  voids: { doc_no: string | null; total: number; at: string; who: string | null; seller: string | null }[];
+  top: { name: string; qty: number; amount: number }[];
+  low_count: number; low: { name: string; unit: string | null; qty: number }[]; owed_total: number;
+  staff: DayStaff[];
+}
+export const dailyReport = {
+  get: (day: string, branchId: string | null) => rpc<DailyReportData>('daily_report', { p_day: day, p_branch: branchId }),
+  email: async (): Promise<{ daily_email: boolean; daily_email_hour: number } | null> => {
+    const r = await supabase.from('tenants').select('daily_email, daily_email_hour').limit(1).maybeSingle();
+    return r.error ? null : r.data as { daily_email: boolean; daily_email_hour: number } | null;
+  },
+  // One person's sales that day, newest first.
+  sales: (day: string, userId: string) =>
+    runAll<Pick<SalesOrder, 'id' | 'doc_no' | 'customer_id' | 'total_amount' | 'balance' | 'created_at' | 'branch_id' | 'voided'>>((f, t) => supabase.from('sales_orders')
+      .select('id, doc_no, customer_id, total_amount, balance, created_at, branch_id, voided').eq('transaction_date', day).eq('created_by', userId)
+      .order('created_at', { ascending: false }).range(f, t)),
+  setEmail: (on: boolean, hour: number) => rpcVoid('set_daily_email', { p_on: on, p_hour: hour }),
 };
 
 // ============================================================
@@ -1117,7 +1237,7 @@ export interface BalanceSheet {
   cash_total: number; stock: number;
   debtors: number; debtor_count: number; creditors: number; creditor_count: number;
   vat_charged: number; vat_claimable: number; vat_paid: number; vat_net: number;
-  store_credit: number; loans: number; owner_in: number; owner_out: number;
+  store_credit: number; deposits?: number; loans: number; owner_in: number; owner_out: number;
 }
 
 // ============================================================
@@ -1548,7 +1668,7 @@ export interface ShiftRules {
   pay_out_limit: number;
 }
 export interface ShiftExpected {
-  cash: number; opening_float: number; cash_sales?: number;
+  cash: number; opening_float: number; cash_sales?: number; deposit_cash?: number;
   pay_in: number; pay_out: number; drop: number;
   transfer?: number; card?: number; store_credit?: number;
 }
