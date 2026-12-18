@@ -2,9 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { incomingPayments, IncomingPayment } from '../lib/api';
 import { useQuery } from '../lib/hooks';
 import DataTable, { Column } from '../components/DataTable';
+import StockViews from '../components/StockViews';
 import '../styles/accounts.scss';
 
-const fmt = (n: number) => '₦' + (Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const PROVIDER: Record<string, string> = { monnify: 'Moniepoint', paystack: 'Paystack', opay: 'OPay' };
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -16,9 +17,10 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'nume
 export default function MoneyReceived() {
   const { data: rows, loading, error, refetch } = useQuery<IncomingPayment[]>(() => incomingPayments.list(), [], { cacheKey: 'money-received' });
   const [provider, setProvider] = useState('');
+  const [view, setView] = useState('all');
 
   const monthStart = useMemo(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); }, []);
-  const shown = (rows ?? []).filter(r => !provider || r.provider === provider);
+  const shown = (rows ?? []).filter(r => (!provider || r.provider === provider) && (view === 'all' || (r.match_status === 'unmatched') === (view === 'attention')));
   const month = (rows ?? []).filter(r => new Date(r.received_at).getTime() >= monthStart);
   const byProvider = Object.entries(month.reduce<Record<string, number>>((m, r) => { m[r.provider] = (m[r.provider] ?? 0) + Number(r.amount); return m; }, {}));
   const attention = (rows ?? []).filter(r => r.match_status === 'unmatched');
@@ -60,7 +62,7 @@ export default function MoneyReceived() {
           </div>
           <div className="stat-card">
             <div className="stat-label">Needs attention</div>
-            <div className="stat-value" style={{ color: attention.length ? '#d97706' : undefined }}>{attention.length}</div>
+            <div className="stat-value">{attention.length}</div>
             <div className="stat-sub">{attention.length ? 'Short payments, or money for a transfer the cashier cancelled' : 'Every payment matched a sale'}</div>
           </div>
         </div>
@@ -77,6 +79,21 @@ export default function MoneyReceived() {
         searchPlaceholder="Search name, account or invoice…"
         exportName="money-received"
         exportTitle="Money received"
+        views={(rows ?? []).length > 0 && (
+          <StockViews value={view} onChange={setView} views={[
+            { key: 'all', label: 'All payments', count: (rows ?? []).length },
+            { key: 'attention', label: 'Needs attention', count: attention.length, tone: 'warn' },
+            { key: 'matched', label: 'Matched to a sale', count: (rows ?? []).length - attention.length },
+          ]} />
+        )}
+        mobileRow={r => (
+          <>
+            <span className="dt-m-main"><strong>{r.payer_name ?? r.payer_account ?? 'Unknown sender'}</strong>
+              <small>{PROVIDER[r.provider] ?? r.provider} · {when(r.received_at)}</small></span>
+            <span className="dt-m-side"><strong className="tabular">{fmt(r.amount)}</strong>
+              {r.match_status === 'unmatched' ? <span className="badge-warning">Needs attention</span> : <small>{r.sales_orders?.doc_no ?? 'Matched'}</small>}</span>
+          </>
+        )}
         toolbarExtra={
           <select className="input-sm" value={provider} onChange={e => setProvider(e.target.value)} aria-label="Show payments through">
             <option value="">All providers</option>

@@ -43,7 +43,7 @@ import { useTillGate } from '../lib/useTillGate';
 import { ReturnModal } from './Sales';
 import './POS.scss';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const NEEDS_APPROVAL = /manager'?s? pin/i;
 const IS_CASH = /cash/i;
 const IS_CREDIT = /credit/i;

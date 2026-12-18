@@ -71,16 +71,6 @@
   }
 }
 
-// Product / material name cell: the name, then barcode and unit, muted.
-.item-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-  strong { color: $gray-900; font-weight: 600; }
-  small { color: $gray-500; font-size: $font-size-xs; font-variant-numeric: tabular-nums; }
-}
-
 // Stock Movement: direction of a change.
 .mv-what {
   display: inline-flex; align-items: center; gap: 0.35rem; font-size: $font-size-sm; font-weight: 600; color: $gray-700;

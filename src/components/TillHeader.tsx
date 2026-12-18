@@ -6,7 +6,7 @@ import CloseTillModal from './CloseTillModal';
 import { shifts as shiftsApi, ShiftReport } from '../lib/api';
 import './TillPanels.scss';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 // The till bar shown above POS once a shift is open: when it opened, and
 // the three things a cashier does with the drawer. Closing the till is a

@@ -9,7 +9,7 @@ import { parseBankAlert, rankMatches, ParsedAlert, MatchCandidate } from '../lib
 import { extractTextFromImage } from '../lib/ocr';
 import Modal from '../components/Modal';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 export default function MatchPayment() {
   const toast = useToast();
@@ -39,7 +39,7 @@ export default function MatchPayment() {
     if (!source.trim()) { toast.error('Paste the bank alert text, or drop a screenshot, first.'); return; }
     const p = parseBankAlert(source);
     setParsed(p);
-    if (p.amount == null) { toast.error("Couldn't find an amount in that text — try a clearer screenshot or pasting the full alert."); setMatches([]); return; }
+    if (p.amount == null) { toast.error("Couldn't find an amount in that text. Try a clearer screenshot or pasting the full alert."); setMatches([]); return; }
 
     const unpaid = (salesQ.data ?? []).filter(s => !s.voided && s.balance > 0);
     const pool = unpaid.map(s => ({
@@ -47,7 +47,7 @@ export default function MatchPayment() {
     }));
     const ranked = rankMatches(p, pool);
     setMatches(ranked);
-    if (ranked.length === 0) toast.info('No matching unpaid invoices found — you can still record it manually from Sales.');
+    if (ranked.length === 0) toast.info('No unpaid invoice matches. You can still record it from Sales.');
   };
 
   const handleImageFile = async (file: File) => {
@@ -59,7 +59,7 @@ export default function MatchPayment() {
     try {
       const extracted = await extractTextFromImage(file);
       if (!extracted.trim()) {
-        toast.error("Couldn't read any text from that screenshot — try a clearer crop, or paste the alert text instead.");
+        toast.error("Couldn't read any text from that screenshot. Try a clearer crop, or paste the alert text instead.");
         return;
       }
       setText(extracted);
@@ -120,7 +120,7 @@ export default function MatchPayment() {
       <div className="page-header">
         <div className="page-title">
           <h1>Match Bank Payment</h1>
-          <p>Drop a screenshot, or paste a bank alert — we'll find which invoice it pays</p>
+          <p>Add a screenshot or bank alert and we'll find the invoice it pays</p>
         </div>
       </div>
 
@@ -128,7 +128,7 @@ export default function MatchPayment() {
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: '0.75rem' }}>
           <Landmark size={18} color="#2563eb" style={{ marginTop: 2, flexShrink: 0 }} />
           <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0 }}>
-            No bank connection needed. Drop in the payment screenshot your customer sent (WhatsApp or bank app) — we read it automatically. Or paste/type the alert text below if you'd rather.
+            Use the payment screenshot your customer sent, or paste the bank alert. You check the match before anything is saved.
           </p>
         </div>
 
@@ -162,7 +162,7 @@ export default function MatchPayment() {
           ) : imagePreview ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <img src={imagePreview} alt="Payment screenshot" style={{ height: 56, borderRadius: 6, border: '1px solid #e2e8f0' }} />
-              <span style={{ fontSize: '0.8rem', color: '#64748b', flex: 1, textAlign: 'left' }}>Screenshot read — check the text below and edit if anything looks wrong.</span>
+              <span style={{ fontSize: '0.8rem', color: '#64748b', flex: 1, textAlign: 'left' }}>Screenshot read. Check the text below and fix anything that looks wrong.</span>
               <button
                 type="button"
                 className="btn-ghost btn-sm"
@@ -202,8 +202,8 @@ export default function MatchPayment() {
         <div className="card" style={{ maxWidth: 640, marginBottom: '1.25rem' }}>
           <h3 style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.5rem' }}>We understood this as:</h3>
           <div style={{ display: 'flex', gap: '1.5rem' }}>
-            <div><span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Amount</span><br /><strong style={{ fontSize: '1.1rem' }}>{parsed.amount != null ? fmt(parsed.amount) : '— not found'}</strong></div>
-            <div><span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Sender</span><br /><strong style={{ fontSize: '1.1rem' }}>{parsed.senderName ?? '— not found'}</strong></div>
+            <div><span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Amount</span><br /><strong style={{ fontSize: '1.1rem' }}>{parsed.amount != null ? fmt(parsed.amount) : 'Not found'}</strong></div>
+            <div><span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Sender</span><br /><strong style={{ fontSize: '1.1rem' }}>{parsed.senderName ?? 'Not found'}</strong></div>
           </div>
         </div>
       )}
@@ -247,7 +247,7 @@ export default function MatchPayment() {
               <div className="form-group">
                 <label>Payment Type</label>
                 <select value={payTypeId} onChange={e => setPayTypeId(e.target.value)}>
-                  <option value="">— select —</option>
+                  <option value="">Choose one</option>
                   {payTypesQ.data?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>

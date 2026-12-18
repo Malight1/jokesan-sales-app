@@ -11,7 +11,7 @@ import { Loading, ErrorState } from '../../components/DataStates';
 import PlatformGate from '../../components/PlatformGate';
 
 const COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString();
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString();
 const planPrice = (id: string) => PLANS.find(p => p.id === id)?.price ?? 0;
 
 const attentionLabel: Record<string, string> = {

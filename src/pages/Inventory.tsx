@@ -25,7 +25,7 @@ import { pluralUnit } from '../lib/units';
 // Adjust Stock (migration 0020) so it lands at a branch with a cost — stock
 // typed straight into qty_balance had no FIFO layer behind it and could
 // never be used in production.
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const emptyForm = {
   name: '', unit: '', type_of_material: 'Raw Material', min_stock_level: 10, barcode: '',
   openingQty: 0, openingCost: 0,

@@ -7,7 +7,7 @@ import { Loading, ErrorState, Empty } from '../../components/DataStates';
 import DataTable, { Column } from '../../components/DataTable';
 import PlatformGate from '../../components/PlatformGate';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString();
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString();
 
 export default function PlatformPayments() {
   return <PlatformGate><PaymentsPanel /></PlatformGate>;

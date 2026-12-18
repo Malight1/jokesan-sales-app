@@ -107,3 +107,55 @@
 }
 @keyframes pm-shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .pm-skel { animation: none; } .pm-item { transition: none; } }
+
+// Shared report pieces.
+.rv-intro { margin: 0 0 1rem; color: $gray-500; font-size: $font-size-sm; line-height: 1.55; max-width: 72ch; }
+.rv-small { margin: 0.75rem 0 0; color: $gray-500; font-size: $font-size-sm; line-height: 1.5; }
+.rv-h3 { margin: 0 0 0.75rem; font-size: 1rem; }
+.rv-nil { color: $gray-400; }
+.rv-more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 0.5rem; font-size: $font-size-sm; font-weight: 600; color: $primary; }
+.rv-total {
+  display: flex; align-items: baseline; gap: 0.6rem; margin-bottom: 0.25rem;
+  span { font-weight: 600; color: $gray-700; }
+  strong { font-size: 1.5rem; letter-spacing: -0.01em; color: $gray-900; font-variant-numeric: tabular-nums; }
+}
+.cf-title.is-next { margin-top: 1.5rem; }
+.cf-row.is-strong { font-weight: 700; color: $gray-900; }
+.aging-cell {
+  &.is-d30 { color: #b45309; font-weight: 600; }
+  &.is-d60, &.is-d90, &.is-over { color: $danger; font-weight: 600; }
+}
+
+// Profit & Loss: the answer first, then how it adds up.
+.rv-answer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 2rem;
+  margin-bottom: 1rem; padding: 1.1rem 1.35rem; border-radius: $radius-lg; background: $success-light;
+  > div { display: flex; flex-direction: column; }
+  span { font-weight: 600; color: $gray-700; }
+  strong { font-size: 2rem; line-height: 1.2; letter-spacing: -0.02em; color: #15803d; font-variant-numeric: tabular-nums; }
+  p { margin: 0; max-width: 44ch; color: $gray-700; line-height: 1.5; }
+  &.is-neg { background: $danger-light; strong { color: $danger; } }
+}
+.pl-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 900px) { .pl-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.sh-bars {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 0.85rem;
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 1rem; align-items: baseline; font-size: $font-size-sm; }
+  .sh-name { color: $gray-700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sh-val { display: flex; gap: 0.6rem; align-items: baseline; font-variant-numeric: tabular-nums;
+    small { min-width: 2.4rem; text-align: right; color: $gray-500; } }
+  .sh-track { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: $gray-100; overflow: hidden;
+    i { display: block; height: 100%; border-radius: 4px; background: $primary; } }
+}
+
+.rv-chart { margin-bottom: 1rem; }
+.rv-chart-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem;
+  h3 { margin: 0; font-size: 1rem; }
+  .seg { min-width: 220px; }
+}
+.rv-legend {
+  display: flex; gap: 1.25rem; list-style: none; margin: 0 0 0.5rem; padding: 0; font-size: $font-size-sm; color: $gray-600;
+  i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: $gray-400; &.is-sales { background: $primary; } }
+}

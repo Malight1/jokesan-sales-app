@@ -25,7 +25,7 @@ import { PlanChip } from '../components/PlanHint';
 import { isRetail, label } from '../retail';
 import Modal from '../components/Modal';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString();
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString();
 // Opening stock goes through Adjust Stock (migration 0020) so it lands at a
 // branch with a cost. Stock typed straight into qty_balance had no FIFO
 // batch behind it, and the till refused to sell it ("Stock/batch mismatch").

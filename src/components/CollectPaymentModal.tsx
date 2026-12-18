@@ -7,7 +7,7 @@ import { ErrorState } from './DataStates';
 import Modal from './Modal';
 import NumberInput from './NumberInput';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 // Transfer first: in practice that is how most owed money comes back.
 const defaultPayType = (types: Lookup[]) =>

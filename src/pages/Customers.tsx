@@ -25,7 +25,7 @@ import { dueText } from '../lib/debts';
 import '../styles/accounts.scss';
 import StockViews from '../components/StockViews';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const fmtDate = (d: string | null | undefined) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
@@ -548,7 +548,7 @@ function CustomerAccountModal({ customer, account, onClose, onEdit, onPaid }: {
               <div className="acct-bank-missing">
                 Your bank account isn't saved, so payment requests can't say where to pay.{' '}
                 {profile?.role === 'admin'
-                  ? <Link to="/settings" onClick={onClose}>Add it in Settings → Business &amp; Profile.</Link>
+                  ? <Link to="/settings" onClick={onClose}>Add it in Settings.</Link>
                   : 'Ask your admin to add it in Settings.'}
               </div>
             )}

@@ -10,7 +10,7 @@ import { Loading, ErrorState } from '../components/DataStates';
 import ReorderSuggestions from '../components/ReorderSuggestions';
 import './Insights.scss';
 
-const fmt = (n: number) => '₦' + Math.round(n || 0).toLocaleString();
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(Math.round(n || 0)).toLocaleString();
 const daysAgo = (d: string) => Math.floor((Date.now() - new Date(d).getTime()) / 86400000);
 
 type Severity = 'danger' | 'warning' | 'info' | 'success';

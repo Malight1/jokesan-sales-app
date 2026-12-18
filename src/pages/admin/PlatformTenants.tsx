@@ -9,7 +9,7 @@ import DataTable, { Column, RowAction } from '../../components/DataTable';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import PlatformGate from '../../components/PlatformGate';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString();
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString();
 
 export default function PlatformTenants() {
   return <PlatformGate><TenantsPanel /></PlatformGate>;

@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Users, Tags, FlaskConical, Plus, X, Trash2, Send, CreditCard, Check, MapPin, Pencil, Receipt, Copy, Tag, Star, Landmark, Link2, ShieldCheck, ListPlus, MessageCircle, Mail, HelpCircle, Lock, CheckCircle2, Circle, AlertTriangle } from 'lucide-react';
+import { Building2, Users, Tags, FlaskConical, Plus, X, Trash2, Send, CreditCard, Check, MapPin, Pencil, Receipt, Copy, Tag, Star, Landmark, Link2, ShieldCheck, ListPlus, Package, FileCheck, MessageCircle, Mail, HelpCircle, Lock, CheckCircle2, Circle, AlertTriangle } from 'lucide-react';
 import { whatsappLink } from '../lib/whatsapp';
 import ApprovalPinCard from '../components/ApprovalPinCard';
 import { useAuth } from '../lib/AuthContext';
 import { useSearchParams, Link as RouterLink } from 'react-router-dom';
 import PaymentHelp, { HelpTopic } from '../components/PaymentHelp';
 import {
-  team, tenantApi, lookupsAdmin, profileApi, lookups, boms, branding, billing, PLANS, ANNUAL_MONTHS_CHARGED, FOUNDING_SPOTS, BillingInterval, MyBilling, PlanUsage, branches as branchesApi, docs,
+  team, tenantApi, lookupsAdmin, lookups, boms, branding, billing, PLANS, ANNUAL_MONTHS_CHARGED, FOUNDING_SPOTS, BillingInterval, MyBilling, PlanUsage, branches as branchesApi, docs,
   materials as materialsApi, finishedGoods as goodsApi, pricing, registers as registersApi, payments as paymentsApi,
   customFieldDefs, compliance, TeamMember, StaffInvite, LookupTable, Lookup, Material, FinishedGood, Branch, PriceList, PriceListItem, CustomerType, Register, IntegrationStatus,
   CustomFieldDef, CustomFieldEntity, EinvoiceReadiness, PaymentProvider, ConnectedProvider,
@@ -27,36 +27,50 @@ import { isRetail, label as bizLabel } from '../retail';
 // Paystack dashboard once (Settings → Payments shows it with a copy button).
 const WEBHOOK_URL = `${process.env.REACT_APP_SUPABASE_URL ?? ''}/functions/v1/payments-webhook`;
 
-type Tab = 'business' | 'team' | 'branches' | 'billing' | 'payments' | 'types' | 'pricing' | 'recipes' | 'custom_fields' | 'einvoicing';
+type Tab = 'business' | 'books' | 'selling' | 'stock' | 'team' | 'branches' | 'billing' | 'payments' | 'types' | 'pricing' | 'recipes' | 'custom_fields' | 'einvoicing';
 
-const ALL_TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: 'business', label: 'Business & Profile', icon: <Building2 size={15} /> },
-  { id: 'team', label: 'Team', icon: <Users size={15} /> },
-  { id: 'branches', label: 'Branches', icon: <MapPin size={15} /> },
-  { id: 'billing', label: 'Billing', icon: <CreditCard size={15} /> },
-  { id: 'payments', label: 'Payments', icon: <Landmark size={15} /> },
-  { id: 'types', label: 'Types', icon: <Tags size={15} /> },
-  { id: 'pricing', label: 'Pricing', icon: <Tag size={15} /> },
-  { id: 'recipes', label: 'Recipes (BOM)', icon: <FlaskConical size={15} /> },
-  { id: 'custom_fields', label: 'Custom Fields', icon: <ListPlus size={15} /> },
-  { id: 'einvoicing', label: 'E-Invoicing', icon: <ShieldCheck size={15} /> },
+const GROUPS: { title: string; tabs: { id: Tab; label: string; icon: React.ReactNode }[] }[] = [
+  { title: 'Your business', tabs: [
+    { id: 'business', label: 'Business', icon: <Building2 size={16} /> },
+    { id: 'books', label: 'Tax and books', icon: <Receipt size={16} /> },
+    { id: 'branches', label: 'Branches', icon: <MapPin size={16} /> },
+    { id: 'team', label: 'Team', icon: <Users size={16} /> },
+    { id: 'billing', label: 'Billing', icon: <CreditCard size={16} /> },
+  ] },
+  { title: 'Selling', tabs: [
+    { id: 'selling', label: 'Till and returns', icon: <ShieldCheck size={16} /> },
+    { id: 'payments', label: 'Payments', icon: <Landmark size={16} /> },
+    { id: 'pricing', label: 'Pricing', icon: <Tag size={16} /> },
+  ] },
+  { title: 'Stock', tabs: [
+    { id: 'stock', label: 'Expiry and reorder', icon: <Package size={16} /> },
+    { id: 'recipes', label: 'Recipes', icon: <FlaskConical size={16} /> },
+  ] },
+  { title: 'Lists and records', tabs: [
+    { id: 'types', label: 'Types', icon: <Tags size={16} /> },
+    { id: 'custom_fields', label: 'Custom fields', icon: <ListPlus size={16} /> },
+    { id: 'einvoicing', label: 'E-invoicing', icon: <FileCheck size={16} /> },
+  ] },
 ];
+// These four are one form, saved together; switching between them keeps
+// anything typed but not saved yet.
+const BUSINESS_TABS: Tab[] = ['business', 'books', 'selling', 'stock'];
 
 const roleOptions = [
-  { value: 'admin', label: 'Admin — everything' },
-  { value: 'sales', label: 'Sales — orders & customers' },
-  { value: 'inventory', label: 'Inventory — stock & production' },
-  { value: 'accounts', label: 'Accounts — finance & reports' },
-  { value: 'cashier', label: 'Cashier — till only' },
+  { value: 'admin', label: 'Admin: everything' },
+  { value: 'sales', label: 'Sales: orders and customers' },
+  { value: 'inventory', label: 'Inventory: stock and production' },
+  { value: 'accounts', label: 'Accounts: money and reports' },
+  { value: 'cashier', label: 'Cashier: the till only' },
 ];
 
 // z for a target service level — the database only ever stores and uses
 // the raw z number (tenants.reorder_z); this mapping is presentation only.
 const SERVICE_LEVELS = [
-  { z: 0.84, label: '80% — leaner stock, more chance of running short' },
-  { z: 1.28, label: '90%' },
-  { z: 1.65, label: '95% — recommended' },
-  { z: 2.33, label: '99% — heavier buffer, rarely runs short' },
+  { z: 0.84, label: 'A little: less money tied up, may run short' },
+  { z: 1.28, label: 'Some' },
+  { z: 1.65, label: 'Enough (recommended)' },
+  { z: 2.33, label: 'A lot: rarely runs short' },
 ];
 
 export default function Settings() {
@@ -65,29 +79,47 @@ export default function Settings() {
   // Recipes (BOM) turns raw materials into finished goods — retail buys
   // sellable stock directly (migration 0045) and has no BOM to build.
   const retail = isRetail(tenant);
-  const TABS = ALL_TABS.filter(t => (t.id !== 'branches' || isMultiBranch) && (t.id !== 'recipes' || !retail));
+  const groups = GROUPS.map(g => ({ ...g, tabs: g.tabs.filter(t => (t.id !== 'branches' || isMultiBranch) && (t.id !== 'recipes' || !retail)) }));
+  const TABS = groups.flatMap(g => g.tabs);
   // ?tab=payments (etc.) opens a tab directly, e.g. from the till's set-up tip.
   const [params, setParams] = useSearchParams();
   const fromUrl = params.get('tab') as Tab | null;
-  const [tab, setTabState] = useState<Tab>(fromUrl && TABS.some(t => t.id === fromUrl) ? fromUrl : 'business');
-  const setTab = (t: Tab) => { setTabState(t); setParams(t === 'business' ? {} : { tab: t }, { replace: true }); };
+  // The address decides the section, so links between sections work.
+  const tab: Tab = fromUrl && TABS.some(t => t.id === fromUrl) ? fromUrl : 'business';
+  const setTab = (t: Tab) => { setParams(t === 'business' ? {} : { tab: t }, { replace: true }); };
 
   return (
     <div>
       <div className="page-header">
-        <div className="page-title"><h1>Settings</h1><p>Manage your business, team, and configuration</p></div>
+        <div className="page-title"><h1>Settings</h1><p>How {tenant?.name ?? 'your business'} runs on ProfixBook</p></div>
       </div>
 
-      <div className="settings-tabs" role="tablist" aria-label="Settings sections">
-        {TABS.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={`settings-tab${tab === t.id ? ' is-active' : ''}`}
-            role="tab" aria-selected={tab === t.id}>
-            {t.icon} {t.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'business' && <BusinessTab />}
+      <div className="set-layout">
+        <nav className="set-nav" aria-label="Settings sections">
+          {groups.map(g => (
+            <div key={g.title} className="set-nav-group">
+              <p>{g.title}</p>
+              {g.tabs.map(t => (
+                <button key={t.id} type="button" onClick={() => setTab(t.id)} className={tab === t.id ? 'is-active' : ''}
+                        aria-current={tab === t.id ? 'page' : undefined}>
+                  {t.icon} {t.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="set-pick form-group">
+          <label htmlFor="set-section">Section</label>
+          <select id="set-section" value={tab} onChange={e => setTab(e.target.value as Tab)}>
+            {groups.map(g => (
+              <optgroup key={g.title} label={g.title}>
+                {g.tabs.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+        <div className="set-body">
+      {BUSINESS_TABS.includes(tab) && <BusinessTab section={tab} />}
       {tab === 'team' && <TeamTab isMultiBranch={isMultiBranch} />}
       {tab === 'branches' && isMultiBranch && <BranchesTab />}
       {tab === 'billing' && <BillingTab />}
@@ -97,6 +129,8 @@ export default function Settings() {
       {tab === 'recipes' && <RecipesTab />}
       {tab === 'custom_fields' && <CustomFieldsTab />}
       {tab === 'einvoicing' && <EinvoicingTab />}
+        </div>
+      </div>
     </div>
   );
 }
@@ -127,7 +161,7 @@ function BranchesTab() {
     e.preventDefault();
     if (!regBranch) { toast.error('Pick a branch.'); return; }
     const res = await createRegMut.mutate(regName.trim(), regBranch);
-    if (res) { toast.success('Register added.'); setShowRegModal(false); registersQ.refetch(); }
+    if (res) { toast.success('Till added.'); setShowRegModal(false); registersQ.refetch(); }
     else toast.error(createRegMut.error ?? 'Failed.');
   };
   const toggleRegister = async (r: Register) => {
@@ -166,7 +200,7 @@ function BranchesTab() {
 
   const branchCols: Column<Branch>[] = [
     { key: 'name', header: 'Name', value: b => b.name, render: b => <strong>{b.name}</strong> },
-    { key: 'address', header: 'Address', value: b => b.address || '—' },
+    { key: 'address', header: 'Address', value: b => b.address || '' },
     { key: 'is_active', header: 'Status', value: b => (b.is_active ? 'Active' : 'Inactive'),
       render: b => b.is_active ? <span className="badge-success">Active</span> : <span className="badge-danger">Inactive</span> },
     { key: 'actions', header: 'Actions', sortable: false, align: 'right', value: () => '',
@@ -204,8 +238,8 @@ function BranchesTab() {
       />
 
       <div className="section-toolbar" style={{ marginTop: '1.5rem' }}>
-        <p className="section-toolbar-count">Registers — every branch already has a "Main till"; add another only if a branch runs more than one</p>
-        <button className="btn-secondary" onClick={openAddRegister}><Plus size={16} /> Add Register</button>
+        <p className="section-toolbar-count">Tills. Every branch already has a "Main till". Add another only if a branch runs more than one.</p>
+        <button className="btn-secondary" onClick={openAddRegister}><Plus size={16} /> Add till</button>
       </div>
       {!registersQ.loading && (
         <DataTable
@@ -224,15 +258,15 @@ function BranchesTab() {
           rows={registersQ.data ?? []}
           getRowKey={r => r.id}
           searchKeys={[r => r.name]}
-          searchPlaceholder="Search registers…"
-          emptyMessage="No registers yet."
+          searchPlaceholder="Search tills…"
+          emptyMessage="No tills yet."
         />
       )}
 
       {showRegModal && (
         <Modal onClose={() => setShowRegModal(false)} maxWidth={380}>
           <div className="modal-header">
-            <h2>Add Register</h2>
+            <h2>Add a till</h2>
             <button className="close-btn" onClick={() => setShowRegModal(false)} aria-label="Close"><X size={18} /></button>
           </div>
           <form onSubmit={submitRegister}>
@@ -244,7 +278,7 @@ function BranchesTab() {
                 </select>
               </div>
               <div className="form-group">
-                <label>Register Name</label>
+                <label>Till name</label>
                 <input value={regName} onChange={e => setRegName(e.target.value)} required placeholder="e.g. Counter 2" />
               </div>
             </div>
@@ -292,13 +326,15 @@ declare global { interface Window { PaystackPop?: any; } }
 // Now it loads the first time someone opens Billing.
 function loadPaystack(): Promise<void> {
   if (window.PaystackPop) return Promise.resolve();
-  const existing = document.querySelector<HTMLScriptElement>('script[data-paystack]');
+  const existing = document.getElementById('paystack-js');
   if (existing) return new Promise(res => existing.addEventListener('load', () => res(), { once: true }));
   return new Promise((res, rej) => {
     const el = document.createElement('script');
     el.src = 'https://js.paystack.co/v1/inline.js';
     el.async = true;
-    el.dataset.paystack = '1';
+    // Not a data- attribute: Paystack reads any of those as "embed me in a
+    // form" and throws when there isn't one.
+    el.id = 'paystack-js';
     el.onload = () => res();
     el.onerror = () => rej(new Error('Could not load Paystack'));
     document.head.appendChild(el);
@@ -372,8 +408,8 @@ function BillingTab() {
 
   return (
     <div>
-      <div className="card" style={{ marginBottom: '1.25rem' }}>
-        <h3 style={{ marginBottom: '0.5rem' }}>Current Plan</h3>
+      <div className="card set-card">
+        <h3 className="rv-h3">Your plan</h3>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
           <span className="badge-primary" style={{ fontSize: '0.9rem', padding: '0.35rem 0.8rem', textTransform: 'capitalize' }}>{onPlan}</span>
           {onPlan === 'trial' && trialEnds && (
@@ -428,7 +464,7 @@ function BillingTab() {
           return (
             <div key={p.id} id={`plan-card-${p.id}`} className={`card${wantPlan === p.id && !active ? ' plan-card-wanted' : ''}`} style={{ display: 'flex', flexDirection: 'column', border: active ? '2px solid #2563eb' : undefined }}>
               {wantPlan === p.id && !active && wantFor && <span className="plan-card-opens">Opens {wantFor}</span>}
-              <h3 style={{ marginBottom: '0.15rem' }}>{p.name}{active && <span className="badge-primary" style={{ marginLeft: 8, fontSize: '0.7rem' }}>Your plan</span>}</h3>
+              <h3>{p.name}{active && <span className="badge-primary" style={{ marginLeft: 8, fontSize: '0.7rem' }}>Your plan</span>}</h3>
               <p style={{ color: '#94a3b8', fontSize: '0.8rem', marginBottom: '0.5rem' }}>{p.blurb}</p>
               <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#0f172a' }}>
                 ₦{amount.toLocaleString()}<span style={{ fontSize: '0.8rem', fontWeight: 400, color: '#94a3b8' }}>{p.price === 0 ? ' for ever' : period === 'annual' ? '/year' : '/mo'}</span>
@@ -774,9 +810,9 @@ function ConnectProviderModal({ provider, onClose, onDone }: { provider: Payment
 // ============================================================
 // Business & Profile
 // ============================================================
-function BusinessTab() {
+function BusinessTab({ section }: { section: Tab }) {
   const toast = useToast();
-  const { tenant, profile, refresh } = useAuth();
+  const { tenant, refresh } = useAuth();
   const isMultiBranch = tenant?.type === 'multi_branch';
   const [name, setName] = useState(tenant?.name ?? '');
   const [currency, setCurrency] = useState(tenant?.currency ?? 'NGN');
@@ -822,13 +858,8 @@ function BusinessTab() {
   const codeQ = useQuery<string | null>(() => docs.code().catch(() => null), []);
   const [docCode, setDocCode] = useState<string | null>(null);
   const shownCode = docCode ?? codeQ.data ?? '';
-  const [fullName, setFullName] = useState(profile?.full_name ?? '');
-  const [pw, setPw] = useState('');
-  const [pw2, setPw2] = useState('');
 
   const saveBiz = useMutation((id: string, patch: any) => tenantApi.update(id, patch));
-  const saveName = useMutation((id: string, n: string) => profileApi.updateName(id, n));
-  const savePw = useMutation(profileApi.changePassword);
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
   const uploadLogo = async (file: File) => {
@@ -837,7 +868,7 @@ function BusinessTab() {
     try {
       const url = await branding.uploadLogo(tenant.id, file);
       await tenantApi.update(tenant.id, { logo_url: url });
-      toast.success('Logo uploaded — it will appear on your invoices.');
+      toast.success('Logo uploaded. It will appear on your invoices.');
       refresh();
     } catch (e: any) {
       toast.error(e.message ?? 'Logo upload failed.');
@@ -849,6 +880,7 @@ function BusinessTab() {
   const submitBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tenant) return;
+    if (!name.trim()) { toast.error('Enter your business name.'); return; }
     const days = Math.round(Number(warnDays) || 0);
     if (hasExpirySettings && (days < 1 || days > 730)) { toast.error('Expiry warning must be between 1 and 730 days.'); return; }
     if (hasBooksClosed && booksClosed && booksClosed > yesterday) { toast.error('Close the books up to yesterday at the latest.'); return; }
@@ -883,293 +915,239 @@ function BusinessTab() {
         setDocCode(null);
         codeQ.refetch();
       } catch (err: any) {
-        toast.error(`Business saved, but the business code wasn't: ${err?.message ?? 'unknown error'}`);
+        toast.error(`Settings saved, but the business code wasn't: ${err?.message ?? 'unknown error'}`);
         refresh();
         return;
       }
     }
-    toast.success('Business updated.');
+    toast.success('Settings saved.');
     refresh();
   };
 
-  const submitProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!profile) return;
-    const res = await saveName.mutate(profile.id, fullName.trim());
-    if (res !== null) { toast.success('Profile updated.'); refresh(); }
-    else toast.error(saveName.error ?? 'Update failed.');
-  };
-
-  const submitPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (pw.length < 8) { toast.error('Password must be at least 8 characters.'); return; }
-    if (pw !== pw2) { toast.error('Passwords do not match.'); return; }
-    const res = await savePw.mutate(pw);
-    if (res !== null) { toast.success('Password changed.'); setPw(''); setPw2(''); }
-    else toast.error(savePw.error ?? 'Password change failed.');
-  };
+  const taxNote = vatEnabled ? `${vatRate}% is added to what you sell and shown on invoices.` : 'Only turn this on if you are registered for VAT.';
 
   return (
-    <div className="grid-2" style={{ alignItems: 'start' }}>
-      <div className="card">
-        <h3 style={{ marginBottom: '1rem' }}>Business</h3>
-
-        <div className="form-group">
-          <label>Logo (appears on invoices)</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <div style={{ width: 56, height: 56, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
-              {tenant?.logo_url
-                ? <img src={tenant.logo_url} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                : <span style={{ color: '#cbd5e1', fontSize: '0.7rem' }}>No logo</span>}
+    <form onSubmit={submitBusiness} className="set-form" noValidate>
+      {section === 'business' && (
+        <>
+          <SetCard title="Business details" hint="Printed at the top of every invoice, receipt and quote.">
+            <div className="set-logo">
+              <div className="set-logo-box">
+                {tenant?.logo_url ? <img src={tenant.logo_url} alt="Your logo" /> : <span>No logo</span>}
+              </div>
+              <label className="btn-secondary btn-sm set-upload">
+                {uploadingLogo ? 'Uploading…' : tenant?.logo_url ? 'Change logo' : 'Upload logo'}
+                <input type="file" accept="image/png,image/jpeg" className="sr-only" disabled={uploadingLogo}
+                  onChange={e => { const f = e.target.files?.[0]; if (f) uploadLogo(f); }} />
+              </label>
+              <small className="form-hint">PNG or JPG. Saved as soon as you pick it.</small>
             </div>
-            <label className="btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
-              {uploadingLogo ? 'Uploading…' : 'Upload Logo'}
-              <input type="file" accept="image/png,image/jpeg" style={{ display: 'none' }}
-                disabled={uploadingLogo}
-                onChange={e => { const f = e.target.files?.[0]; if (f) uploadLogo(f); }} />
-            </label>
-          </div>
-        </div>
-
-        <form onSubmit={submitBusiness}>
-          <div className="form-group">
-            <label>Business Name (appears on invoices)</label>
-            <input value={name} onChange={e => setName(e.target.value)} required />
-          </div>
-          <div className="form-group">
-            <label>Currency</label>
-            <select value={currency} onChange={e => setCurrency(e.target.value)}>
-              <option value="NGN">₦ Nigerian Naira (NGN)</option>
-              <option value="GHS">₵ Ghanaian Cedi (GHS)</option>
-              <option value="KES">KSh Kenyan Shilling (KES)</option>
-              <option value="USD">$ US Dollar (USD)</option>
-            </select>
-          </div>
-
-          <hr className="divider" />
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer', marginBottom: '0.75rem' }}>
-            <input type="checkbox" checked={vatEnabled} onChange={e => setVatEnabled(e.target.checked)} style={{ width: 'auto' }} />
-            Charge VAT on sales
-          </label>
-          {vatEnabled && (
-            <div className="form-group">
-              <label>VAT Rate (%)</label>
-              <NumberInput value={vatRate} onChange={setVatRate} />
-            </div>
-          )}
-
-          <hr className="divider" />
-          <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569', marginBottom: '0.5rem' }}>Tax & compliance</p>
-          <div className="grid-2">
-            <div className="form-group">
-              <label>TIN (Tax ID — shown on invoices)</label>
-              <input value={tin} onChange={e => setTin(e.target.value)} placeholder="e.g. 01234567-0001" />
+            <div className="grid-2">
+              <div className="form-group">
+                <label htmlFor="biz-name">Business name</label>
+                <input id="biz-name" value={name} onChange={e => setName(e.target.value)} required />
+              </div>
+              <div className="form-group">
+                <label htmlFor="biz-currency">Currency</label>
+                <select id="biz-currency" value={currency} onChange={e => setCurrency(e.target.value)}>
+                  <option value="NGN">₦ Nigerian Naira (NGN)</option>
+                  <option value="GHS">₵ Ghanaian Cedi (GHS)</option>
+                  <option value="KES">KSh Kenyan Shilling (KES)</option>
+                  <option value="USD">$ US Dollar (USD)</option>
+                </select>
+              </div>
             </div>
             {hasEinvoiceFields && (
               <div className="form-group">
-                <label>RC Number (CAC registration)</label>
-                <input value={rcNumber} onChange={e => setRcNumber(e.target.value)} placeholder="e.g. RC1234567" />
+                <label htmlFor="biz-address">Address</label>
+                <input id="biz-address" value={bizAddress} onChange={e => setBizAddress(e.target.value)} placeholder="Street, city, state" />
               </div>
             )}
-          </div>
-          {hasEinvoiceFields && (
-            <div className="form-group">
-              <label>Business Address</label>
-              <input value={bizAddress} onChange={e => setBizAddress(e.target.value)} placeholder="Street, city, state" />
-              <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>
-                TIN, RC number and this address are the master data Nigeria's e-invoicing (NRS) rollout will want — see Settings → E-Invoicing for readiness.
-              </small>
+          </SetCard>
+
+          {hasBankDetails && (
+            <SetCard title="Bank account customers pay into" hint="Shown on quotes, on invoices that still have a balance, and in payment requests.">
+              <div className="grid-2">
+                <div className="form-group">
+                  <label htmlFor="biz-bank">Bank</label>
+                  <input id="biz-bank" value={bankName} onChange={e => setBankName(e.target.value)} placeholder="e.g. Access Bank" />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="biz-acct">Account number</label>
+                  <input id="biz-acct" value={bankAccountNumber} inputMode="numeric" maxLength={14} onChange={e => setBankAccountNumber(e.target.value)} />
+                </div>
+              </div>
+              <div className="form-group">
+                <label htmlFor="biz-acct-name">Account name</label>
+                <input id="biz-acct-name" value={bankAccountName} onChange={e => setBankAccountName(e.target.value)} />
+              </div>
+            </SetCard>
+          )}
+
+          {((!codeQ.loading && codeQ.data) || (hasTerms && hasFeature(tenant, 'debt_tools'))) && (
+            <SetCard title="Invoices">
+              <div className="grid-2">
+                {!codeQ.loading && codeQ.data && (
+                  <div className="form-group">
+                    <label htmlFor="doc-code">Business code</label>
+                    <input id="doc-code" value={shownCode} maxLength={6}
+                           onChange={e => setDocCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase())} />
+                    <small className="form-hint">
+                      2 to 6 letters or numbers at the front of each invoice number, like {shownCode || codeQ.data}-INV-000123. Numbers already issued never change.
+                    </small>
+                  </div>
+                )}
+                {hasTerms && hasFeature(tenant, 'debt_tools') && (
+                  <div className="form-group">
+                    <label htmlFor="pay-terms">Days customers have to pay</label>
+                    <input id="pay-terms" inputMode="numeric" value={terms} placeholder="0 (pay straight away)"
+                           onChange={e => setTerms(e.target.value.replace(/[^\d]/g, '').slice(0, 3))} />
+                    <small className="form-hint">Sets the due date on each invoice, unless the customer has their own terms.</small>
+                  </div>
+                )}
+              </div>
+            </SetCard>
+          )}
+          <p className="set-aside">Looking for your name or password? They are on <RouterLink to="/profile">My Profile</RouterLink>.</p>
+        </>
+      )}
+
+      {section === 'books' && (
+        <>
+          <SetCard title="VAT and tax numbers">
+            <Toggle checked={vatEnabled} onChange={setVatEnabled} label="Charge VAT on sales" hint={taxNote} />
+            {vatEnabled && (
+              <div className="form-group set-narrow">
+                <label htmlFor="vat-rate">VAT rate (%)</label>
+                <NumberInput id="vat-rate" value={vatRate} onChange={setVatRate} />
+              </div>
+            )}
+            <div className="grid-2">
+              <div className="form-group">
+                <label htmlFor="biz-tin">Tax number (TIN)</label>
+                <input id="biz-tin" value={tin} onChange={e => setTin(e.target.value)} placeholder="e.g. 01234567-0001" />
+                <small className="form-hint">Shown on your invoices.</small>
+              </div>
+              {hasEinvoiceFields && (
+                <div className="form-group">
+                  <label htmlFor="biz-rc">CAC number (RC)</label>
+                  <input id="biz-rc" value={rcNumber} onChange={e => setRcNumber(e.target.value)} placeholder="e.g. RC1234567" />
+                </div>
+              )}
             </div>
-          )}
-
-          {hasTerms && hasFeature(tenant, 'debt_tools') && (
-            <>
-              <hr className="divider" />
-              <div className="form-group">
-                <label htmlFor="pay-terms">Days customers have to pay</label>
-                <input id="pay-terms" inputMode="numeric" value={terms} placeholder="0 (pay straight away)"
-                       onChange={e => setTerms(e.target.value.replace(/[^\d]/g, '').slice(0, 3))} />
-                <small style={{ color: '#64748b', fontSize: '0.75rem' }}>
-                  Your usual terms, for example 14 or 30 days. Each invoice gets a due date from this, unless the customer has their own terms. Reports then show who is late and by how long.
-                </small>
-              </div>
-            </>
-          )}
-
+          </SetCard>
           {hasBooksClosed && hasFeature(tenant, 'accounting') && (
-            <>
-              <hr className="divider" />
-              <div className="form-group">
+            <SetCard title="Close finished months" hint="Once your VAT is filed or your accountant has the figures, close the month so the numbers can't change.">
+              <div className="form-group set-narrow">
                 <label htmlFor="books-closed">Books closed up to</label>
-                <input id="books-closed" type="date" value={booksClosed} max={yesterday}
-                       onChange={e => setBooksClosed(e.target.value)} />
-                <small style={{ color: '#64748b', fontSize: '0.75rem' }}>
-                  Once a month is finished and your VAT is filed or your accountant has the figures, close it here. Nobody can then add, change or void a sale, purchase, payment or expense dated on or before this day. Clear the date to open them again. Every change is in the activity log.
-                </small>
+                <input id="books-closed" type="date" value={booksClosed} max={yesterday} onChange={e => setBooksClosed(e.target.value)} />
               </div>
-            </>
+              <small className="form-hint">
+                Nobody can add, change or void anything dated on or before this day. Clear the date to open the books again. Every change is in the activity log.
+              </small>
+            </SetCard>
           )}
+        </>
+      )}
 
-          {!codeQ.loading && codeQ.data && (
-            <>
-              <hr className="divider" />
-              <div className="form-group">
-                <label htmlFor="doc-code">Business code on invoices and receipts</label>
-                <input id="doc-code" value={shownCode} maxLength={6}
-                       onChange={e => setDocCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase())} />
-                <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>
-                  Next invoice looks like {shownCode || codeQ.data}-INV-000123. This code is yours alone on ProfixBook, so no other
-                  business can ever issue the same number. 2 to 6 letters or numbers. Numbers already issued never change.
-                </small>
-              </div>
-            </>
-          )}
-
-          {hasExpirySettings && (
-            <>
-              <hr className="divider" />
-              <div className="form-group">
-                <label htmlFor="warn-days">Warn me about expiry this many days ahead</label>
-                <NumberInput id="warn-days" value={warnDays} onChange={setWarnDays} />
-              </div>
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '0.85rem', cursor: 'pointer', marginBottom: '0.75rem' }}>
-                <input type="checkbox" checked={allowExpired} onChange={e => setAllowExpired(e.target.checked)} style={{ width: 'auto', marginTop: 3 }} />
-                <span>
-                  Allow the till to sell expired stock
-                  <small style={{ display: 'block', color: '#94a3b8', fontSize: '0.72rem' }}>Not recommended. NAFDAC can sanction the sale of expired products.</small>
-                </span>
-              </label>
-            </>
-          )}
-
-          {hasReturnPolicy && (
-            <>
-              <hr className="divider" />
-              <div className="form-group">
-                <label htmlFor="cashier-returns">Can cashiers take back goods and refund customers?</label>
-                <select id="cashier-returns" value={cashierReturns} onChange={e => setCashierReturns(e.target.value as typeof cashierReturns)}>
-                  <option value="same_day_own">Only their own sales, on the same day (recommended)</option>
-                  <option value="any">Yes, any sale from any day</option>
-                  <option value="none">No, only an admin or accounts can refund</option>
-                </select>
-                <small className="setting-hint">A return puts the goods back in stock and gives the customer their money or store credit. Admins and accounts can always do returns.</small>
-              </div>
-            </>
-          )}
-
+      {section === 'selling' && (
+        <>
           {hasShiftRules && (
-            <>
-              <hr className="divider" />
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '0.85rem', cursor: 'pointer', marginBottom: '0.75rem' }}>
-                <input type="checkbox" checked={tillRequired} onChange={e => setTillRequired(e.target.checked)} style={{ width: 'auto', marginTop: 3 }} />
-                <span>
-                  Make staff open the till before selling
-                  <small className="setting-hint">
-                    The till is your cash drawer. Opening it means counting the cash in the drawer when a shift starts; closing it means counting again at the end, and ProfixBook shows whether any money is short. When this is on, nobody (admins included) can sell until they open the till.
-                    {isMultiBranch ? ' Add a till for each branch under the Branches tab first.' : ' Your shop already has one till ready.'}
-                  </small>
-                </span>
-              </label>
+            <SetCard title="Opening and closing the till">
+              <Toggle checked={tillRequired} onChange={setTillRequired} label="Staff must open the till before selling"
+                hint={<>They count the cash drawer at the start and end of a shift, and ProfixBook shows if any money is short. This applies to admins too.
+                  {isMultiBranch ? ' Add a till for each branch under Branches first.' : ''}</>} />
               {tillRequired && (
                 <div className="grid-2">
                   <div className="form-group">
-                    <label htmlFor="variance-alert">Flag a cash-up short/over past</label>
+                    <label htmlFor="variance-alert">Warn me if cash is off by more than (₦)</label>
                     <NumberInput id="variance-alert" value={varianceAlert} onChange={setVarianceAlert} />
                   </div>
                   <div className="form-group">
-                    <label htmlFor="payout-limit">Pay-out needs a manager PIN past</label>
+                    <label htmlFor="payout-limit">Ask for a manager PIN to pay out more than (₦)</label>
                     <NumberInput id="payout-limit" value={payOutLimit} onChange={setPayOutLimit} />
                   </div>
                 </div>
               )}
-            </>
+            </SetCard>
           )}
-
-          {hasBankDetails && (
-            <>
-              <hr className="divider" />
+          {hasReturnPolicy && (
+            <SetCard title="Returns" hint="A return puts the goods back in stock and gives the customer their money or store credit. Admins and accounts can always do returns.">
               <div className="form-group">
-                <label htmlFor="biz-bank">Bank account customers pay into</label>
-                <small className="setting-hint" style={{ marginTop: 0 }}>Shown on invoices that still have a balance, on quotes and proformas, and in every WhatsApp payment request.</small>
-                <div className="grid-2">
-                  <input id="biz-bank" value={bankName} onChange={e => setBankName(e.target.value)} placeholder="Bank, e.g. Access Bank" aria-label="Bank name" />
-                  <input value={bankAccountNumber} inputMode="numeric" maxLength={14} onChange={e => setBankAccountNumber(e.target.value)} placeholder="Account number" aria-label="Account number" />
-                </div>
-                <input value={bankAccountName} onChange={e => setBankAccountName(e.target.value)} placeholder="Account name" aria-label="Account name" style={{ marginTop: '0.5rem' }} />
+                <label htmlFor="cashier-returns">What cashiers can return</label>
+                <select id="cashier-returns" value={cashierReturns} onChange={e => setCashierReturns(e.target.value as typeof cashierReturns)}>
+                  <option value="same_day_own">Their own sales, same day (recommended)</option>
+                  <option value="any">Any sale, from any day</option>
+                  <option value="none">Nothing, only admin or accounts</option>
+                </select>
               </div>
-            </>
+            </SetCard>
           )}
+        </>
+      )}
 
+      {section === 'stock' && (
+        <>
+          {hasExpirySettings && (
+            <SetCard title="Expiry dates">
+              <div className="form-group set-narrow">
+                <label htmlFor="warn-days">Warn me this many days before</label>
+                <NumberInput id="warn-days" value={warnDays} onChange={setWarnDays} />
+              </div>
+              <Toggle checked={allowExpired} onChange={setAllowExpired} label="Let the till sell expired stock"
+                hint="Not recommended. NAFDAC can sanction the sale of expired products." />
+            </SetCard>
+          )}
           {hasReorderSettings && (
-            <>
-              <hr className="divider" />
-              <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569', marginBottom: '0.5rem' }}>Reorder suggestions</p>
+            <SetCard title="Reorder suggestions" hint="How ProfixBook works out when to buy again, and how much.">
+              <div className="form-group">
+                <label htmlFor="reorder-z">How much spare stock to keep</label>
+                <select id="reorder-z" value={reorderZ} onChange={e => setReorderZ(Number(e.target.value))}>
+                  {SERVICE_LEVELS.map(l => <option key={l.z} value={l.z}>{l.label}</option>)}
+                </select>
+              </div>
               <div className="grid-2">
                 <div className="form-group">
-                  <label>Safety stock service level</label>
-                  <select value={reorderZ} onChange={e => setReorderZ(Number(e.target.value))}>
-                    {SERVICE_LEVELS.map(l => <option key={l.z} value={l.z}>{l.label}</option>)}
-                  </select>
-                  <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>How much buffer stock to hold against unusually heavy usage.</small>
+                  <label htmlFor="reorder-cover">Days each order should last</label>
+                  <NumberInput id="reorder-cover" value={reorderCoverDays} onChange={setReorderCoverDays} />
                 </div>
                 <div className="form-group">
-                  <label>Cover days</label>
-                  <NumberInput value={reorderCoverDays} onChange={setReorderCoverDays} />
-                  <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>Extra days of stock a suggested order aims to leave you with.</small>
+                  <label htmlFor="reorder-lead">Days a supplier usually takes</label>
+                  <NumberInput id="reorder-lead" value={reorderDefaultLead} onChange={setReorderDefaultLead} />
+                  <small className="form-hint">Used until ProfixBook has learned it from a supplier's real deliveries.</small>
                 </div>
               </div>
-              <div className="form-group">
-                <label>Default lead time (days)</label>
-                <NumberInput value={reorderDefaultLead} onChange={setReorderDefaultLead} />
-                <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>Used only for a material whose supplier hasn't delivered a full order yet, so there's nothing learned to go on.</small>
-              </div>
-            </>
+            </SetCard>
           )}
+        </>
+      )}
 
-          <button className="btn-primary" type="submit" disabled={saveBiz.pending}>
-            {saveBiz.pending ? 'Saving…' : 'Save Business'}
-          </button>
-        </form>
+      <div className="set-save">
+        <button className="btn-primary" type="submit" disabled={saveBiz.pending}>
+          {saveBiz.pending ? 'Saving…' : 'Save changes'}
+        </button>
       </div>
+    </form>
+  );
+}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        <div className="card">
-          <h3 style={{ marginBottom: '1rem' }}>Your Profile</h3>
-          <form onSubmit={submitProfile}>
-            <div className="form-group">
-              <label>Full Name</label>
-              <input value={fullName} onChange={e => setFullName(e.target.value)} required />
-            </div>
-            <div className="form-group">
-              <label>Email</label>
-              <input value={profile?.email ?? ''} disabled style={{ background: '#f8fafc', color: '#94a3b8' }} />
-            </div>
-            <button className="btn-primary" type="submit" disabled={saveName.pending}>
-              {saveName.pending ? 'Saving…' : 'Save Profile'}
-            </button>
-          </form>
-        </div>
+function SetCard({ title, hint, children }: { title: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="card set-card">
+      <h3>{title}</h3>
+      {hint && <p className="set-hint">{hint}</p>}
+      {children}
+    </section>
+  );
+}
 
-        <div className="card">
-          <h3 style={{ marginBottom: '1rem' }}>Change Password</h3>
-          <form onSubmit={submitPassword}>
-            <div className="grid-2">
-              <div className="form-group">
-                <label>New Password</label>
-                <input type="password" autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} minLength={8} required />
-              </div>
-              <div className="form-group">
-                <label>Confirm Password</label>
-                <input type="password" autoComplete="new-password" value={pw2} onChange={e => setPw2(e.target.value)} minLength={8} required />
-              </div>
-            </div>
-            <button className="btn-primary" type="submit" disabled={savePw.pending}>
-              {savePw.pending ? 'Saving…' : 'Change Password'}
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
+function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (on: boolean) => void; label: string; hint?: React.ReactNode }) {
+  return (
+    <label className="set-toggle">
+      <span><strong>{label}</strong>{hint && <small>{hint}</small>}</span>
+      <input type="checkbox" role="switch" checked={checked} onChange={e => onChange(e.target.checked)} />
+      <i aria-hidden="true" />
+    </label>
   );
 }
 
@@ -1290,7 +1268,7 @@ function TeamTab({ isMultiBranch }: { isMultiBranch: boolean }) {
           {m.id === profile?.id && <span className="badge-primary" style={{ marginLeft: 8 }}>You</span>}
         </>
       ) },
-    { key: 'email', header: 'Email', value: m => m.email ?? '—' },
+    { key: 'email', header: 'Email', value: m => m.email ?? '' },
     { key: 'role', header: 'Role', value: m => m.role,
       render: m => (
         <select className="input-sm" value={m.role} disabled={m.id === profile?.id} onChange={e => changeRole(m, e.target.value)}
@@ -1345,7 +1323,7 @@ function TeamTab({ isMultiBranch }: { isMultiBranch: boolean }) {
         <p className="section-toolbar-count">
           {membersQ.data?.length ?? 0} member{(membersQ.data?.length ?? 0) !== 1 ? 's' : ''}
         </p>
-        <button className="btn-primary" onClick={() => setShowInvite(true)}><Plus size={16} /> Invite User</button>
+        <button className="btn-primary" onClick={() => setShowInvite(true)}><Plus size={16} /> Invite someone</button>
       </div>
 
       <div style={{ marginBottom: '1.5rem' }}>
@@ -1355,13 +1333,41 @@ function TeamTab({ isMultiBranch }: { isMultiBranch: boolean }) {
           getRowKey={m => m.id}
           searchKeys={[m => m.full_name ?? '', m => m.email ?? '', m => m.role]}
           searchPlaceholder="Search by name, email or role…"
+          mobileRow={m => (
+            <>
+              <span className="dt-m-main">
+                <strong>{m.full_name || m.email || 'Team member'}{m.id === profile?.id ? ' (you)' : ''}</strong>
+                <small>{m.email}</small>
+                {isMultiBranch && (
+                  <select className="input-sm" value={m.branch_id ?? ''} onChange={e => e.target.value && changeBranch(m, e.target.value)}
+                    aria-label={`Branch for ${m.full_name || m.email || 'team member'}`}>
+                    {!m.branch_id && <option value="">Choose a branch…</option>}
+                    {branchesQ.data?.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                )}
+              </span>
+              <span className="dt-m-side">
+                {m.id === profile?.id ? <span className="badge-gray">{ROLE_NAME[m.role] ?? m.role}</span> : (
+                  <>
+                    <select className="input-sm" value={m.role} onChange={e => changeRole(m, e.target.value)}
+                      aria-label={`Role for ${m.full_name || m.email || 'team member'}`}>
+                      {roleOptions.map(o => <option key={o.value} value={o.value}>{ROLE_NAME[o.value]}</option>)}
+                    </select>
+                    {m.is_active
+                      ? <button type="button" className="btn-ghost btn-sm text-danger" onClick={() => setDeactivating(m)}>Deactivate</button>
+                      : <button type="button" className="btn-ghost btn-sm" onClick={() => reactivate(m)}>Reactivate</button>}
+                  </>
+                )}
+              </span>
+            </>
+          )}
           emptyMessage="No team members yet."
         />
       </div>
 
-      <h3 style={{ marginBottom: '0.75rem' }}>Pending Invites</h3>
+      <h3 className="set-sub">Waiting to join</h3>
       {(invitesQ.data?.length ?? 0) === 0 ? (
-        <Empty message="No pending invites. Tap Invite User, then send the join link to your teammate on WhatsApp." />
+        <Empty message="Nobody is waiting to join." />
       ) : (
         <div>
           <DataTable
@@ -1378,7 +1384,7 @@ function TeamTab({ isMultiBranch }: { isMultiBranch: boolean }) {
       {showInvite && (
         <Modal onClose={() => setShowInvite(false)} maxWidth={420}>
             <div className="modal-header">
-              <h2>Invite a Team Member</h2>
+              <h2>Invite someone</h2>
               <button className="close-btn" onClick={() => setShowInvite(false)} aria-label="Close"><X size={18} /></button>
             </div>
             <form onSubmit={sendInvite}>
@@ -1531,15 +1537,15 @@ function TypesTab() {
   return (
     <div className="grid-3 lookup-grid" style={{ alignItems: 'start' }}>
       <LookupCard
-        title="Payment Types" noun="payment" hint="How customers pay you"
+        title="Payment types" noun="payment" hint="How customers pay you"
         icon={<CreditCard size={16} />} table="payment_types" fetcher={lookups.paymentTypes}
       />
       <LookupCard
-        title="Expense Types" noun="expense" hint="Categories for money going out"
+        title="Expense types" noun="expense" hint="What you spend money on"
         icon={<Receipt size={16} />} table="expense_types" fetcher={lookups.expenseTypes}
       />
       <LookupCard
-        title="Customer Types" noun="customer" hint="Segments for your customer base"
+        title="Customer types" noun="customer" hint="Groups like Retail or Wholesale"
         icon={<Users size={16} />} table="customer_types" fetcher={lookups.customerTypes}
       />
     </div>
@@ -1635,7 +1641,7 @@ function LookupCard({ title, noun, hint, icon, table, fetcher }: {
     else {
       const msg = delMut.error ?? '';
       toast.error(msg.includes('violates') || msg.includes('foreign key')
-        ? `Cannot remove — "${toDelete.name}" is used by existing records.` : msg || 'Remove failed.');
+        ? `"${toDelete.name}" is used by existing records, so it can't be removed.` : msg || 'Remove failed.');
     }
     setToDelete(null);
   };
@@ -1657,13 +1663,13 @@ function LookupCard({ title, noun, hint, icon, table, fetcher }: {
         <>
           <div className="lookup-list">
             {rows.length === 0 ? (
-              <div className="lookup-empty">No {noun} types yet — add your first below.</div>
+              <div className="lookup-empty">No {noun} types yet. Add your first below.</div>
             ) : rows.map(row => (
               <LookupRow key={row.id} row={row} onRename={rename} onDelete={() => setToDelete(row)} />
             ))}
           </div>
           <form onSubmit={add} className="lookup-add">
-            <input value={name} onChange={e => setName(e.target.value)} placeholder={`Add a ${noun} type…`} />
+            <input value={name} onChange={e => setName(e.target.value)} placeholder={`New ${noun} type`} aria-label={`New ${noun} type`} />
             <button className="btn-primary" type="submit" disabled={addMut.pending || !name.trim()} aria-label={`Add ${noun} type`}>
               <Plus size={15} />
             </button>
@@ -1724,13 +1730,13 @@ function RecipesTab() {
     if (valid.length === 0) { toast.error('Add at least one material with a quantity.'); return; }
     if (yieldQty <= 0) { toast.error('Yield must be greater than zero.'); return; }
     const res = await saveMut.mutate(productId, yieldQty, valid);
-    if (res !== null) toast.success('Recipe saved — production will auto-fill with it.');
+    if (res !== null) toast.success('Recipe saved. Production will fill in from it.');
     else toast.error(saveMut.error ?? 'Save failed.');
   };
 
   return (
     <div className="card" style={{ maxWidth: 720 }}>
-      <h3 style={{ marginBottom: '0.35rem' }}>Product Recipe (Bill of Materials)</h3>
+      <h3>Product Recipe (Bill of Materials)</h3>
       <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
         Define what goes into one batch of a product. Production runs auto-fill from this and scale to any batch size.
       </p>
@@ -1739,7 +1745,7 @@ function RecipesTab() {
         <div className="form-group">
           <label>Product</label>
           <select value={productId} onChange={e => loadRecipe(e.target.value)}>
-            <option value="">— select a product —</option>
+            <option value="">Choose a product</option>
             {goodsQ.data?.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
         </div>
@@ -1759,7 +1765,7 @@ function RecipesTab() {
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label>Material</label>
                 <select value={it.material_id} onChange={e => setItems(arr => arr.map((x, i) => i === idx ? { ...x, material_id: e.target.value } : x))}>
-                  <option value="">— select —</option>
+                  <option value="">Choose one</option>
                   {matsQ.data?.map(m => <option key={m.id} value={m.id}>{m.name}{m.unit ? ` (${m.unit})` : ''}</option>)}
                 </select>
               </div>
@@ -1821,7 +1827,7 @@ function PricingTab() {
     if (!newListName.trim()) return;
     const res = await createMut.mutate(newListName.trim());
     if (res) { toast.success(`${res.name} added.`); setNewListName(''); setSelectedList(res.id); reload(); }
-    else toast.error(createMut.error ?? 'Could not add that list — is this business on the Growth plan or above?');
+    else toast.error(createMut.error ?? 'Could not add that list. Price lists need the Growth plan or above.');
   };
 
   const makeDefault = async (l: PriceList) => {
@@ -1843,7 +1849,7 @@ function PricingTab() {
     } else {
       const msg = removeMut.error ?? '';
       toast.error(msg.includes('violates') || msg.includes('foreign key')
-        ? `Cannot remove — ${deleteList.name} is assigned to a customer or customer type.` : msg || 'Remove failed.');
+        ? `${deleteList.name} is used by a customer or customer type, so it can't be removed.` : msg || 'Remove failed.');
     }
     setDeleteListState(null);
   };
@@ -1858,9 +1864,9 @@ function PricingTab() {
     return (
       <div className="card" style={{ maxWidth: 520, textAlign: 'center', padding: '2.5rem 1.5rem' }}>
         <Tag size={26} color="#2563eb" style={{ marginBottom: '0.5rem' }} />
-        <h3 style={{ marginBottom: '0.35rem' }}>Price lists and quantity breaks</h3>
+        <h3>Price lists and quantity breaks</h3>
         <p style={{ color: '#64748b', fontSize: '0.875rem' }}>
-          Set up retail, wholesale and distributor pricing — with breaks like "12+ at ₦2,400" — on
+          Set up retail, wholesale and distributor prices, with breaks like "12+ at ₦2,400", on
           the {planFor('price_tiers')} plan and above.
         </p>
       </div>
@@ -1916,9 +1922,9 @@ function PricingTab() {
       </div>
 
       {selectedList && (
-        <div className="card" style={{ marginBottom: '1.25rem' }}>
-          <h3 style={{ marginBottom: '0.25rem' }}>Prices on {lists.find(l => l.id === selectedList)?.name}</h3>
-          <p style={{ color: '#64748b', fontSize: '0.82rem', marginBottom: '1rem' }}>Type a price and tap away to save. Leave it empty to charge the normal selling price.</p>
+        <div className="card set-card">
+          <h3>Prices on {lists.find(l => l.id === selectedList)?.name}</h3>
+          <p className="set-hint">Type a price and tap away to save. Leave it empty to charge the normal selling price.</p>
           {goodsQ.loading ? <Loading /> : (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
@@ -1940,13 +1946,13 @@ function PricingTab() {
         </div>
       )}
 
-      <div className="card" style={{ marginBottom: '1.25rem' }}>
-        <h3 style={{ marginBottom: '0.25rem' }}>Which list each customer type pays</h3>
-        <p style={{ color: '#64748b', fontSize: '0.82rem', marginBottom: '1rem' }}>
+      <div className="card set-card">
+        <h3>Which list each customer type pays</h3>
+        <p className="set-hint">
           Everyone in a customer type gets that list's prices. You can still give one customer their own list on their record under Customers.
         </p>
         {(typesQ.data ?? []).length === 0 ? (
-          <p className="lookup-empty">No customer types yet. Add some, e.g. Corporate and Private, under the Types tab.</p>
+          <p className="set-hint">No customer types yet. Add some, e.g. Corporate and Private, under Types.</p>
         ) : (
           <div className="type-list-rows">
             {(typesQ.data ?? []).map(t => (
@@ -2038,7 +2044,6 @@ function CustomFieldsTab() {
   const removeMut = useMutation(customFieldDefs.remove);
 
   const [entity, setEntity] = useState<CustomFieldEntity>('customer');
-  const [key, setKey] = useState('');
   const [label, setLabel] = useState('');
   const [type, setType] = useState<CustomFieldDef['type']>('text');
   const [options, setOptions] = useState('');
@@ -2046,12 +2051,12 @@ function CustomFieldsTab() {
   const [showOnInvoice, setShowOnInvoice] = useState(false);
   const [deleteDef, setDeleteDef] = useState<CustomFieldDef | null>(null);
 
-  const resetForm = () => { setEntity('customer'); setKey(''); setLabel(''); setType('text'); setOptions(''); setRequired(false); setShowOnInvoice(false); };
+  const resetForm = () => { setEntity('customer'); setLabel(''); setType('text'); setOptions(''); setRequired(false); setShowOnInvoice(false); };
 
   const addField = async (e: React.FormEvent) => {
     e.preventDefault();
-    const slug = key.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]+/, '');
-    if (!slug || !label.trim()) { toast.error('Enter a key and a label.'); return; }
+    const slug = label.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]+/, '');
+    if (!slug) { toast.error('Give the field a name that starts with a letter.'); return; }
     if (type === 'select' && !options.trim()) { toast.error('List at least one option, separated by commas.'); return; }
     const res = await createMut.mutate({
       entity, key: slug, label: label.trim(), type,
@@ -2059,7 +2064,7 @@ function CustomFieldsTab() {
       required, show_on_invoice: entity === 'sale' ? showOnInvoice : false,
     });
     if (res) { toast.success(`${res.label} added.`); resetForm(); refetch(); }
-    else toast.error(createMut.error ?? 'Could not add that field — is the key already used on this entity?');
+    else toast.error(createMut.error ?? 'Could not add that field. Is there already one with this name?');
   };
 
   const confirmDelete = async () => {
@@ -2074,10 +2079,10 @@ function CustomFieldsTab() {
     return (
       <div className="card" style={{ maxWidth: 520, textAlign: 'center', padding: '2.5rem 1.5rem' }}>
         <ListPlus size={26} color="#2563eb" style={{ marginBottom: '0.5rem' }} />
-        <h3 style={{ marginBottom: '0.35rem' }}>Custom fields</h3>
+        <h3>Custom fields</h3>
         <p style={{ color: '#64748b', fontSize: '0.875rem' }}>
-          Track things ProfixBook doesn't have a column for — a CAC number, a shelf position, a delivery
-          reference — on customers, suppliers, products and sales, on the {planFor('custom_fields')} plan and above.
+          Keep details ProfixBook doesn't have a box for, like a shelf position or a delivery reference, on
+          customers, suppliers, products and sales. On the {planFor('custom_fields')} plan and above.
         </p>
       </div>
     );
@@ -2085,44 +2090,37 @@ function CustomFieldsTab() {
 
   return (
     <div>
-      <div className="card" style={{ marginBottom: '1.25rem' }}>
-        <h3 style={{ marginBottom: '0.25rem' }}>Add a Custom Field</h3>
-        <p style={{ color: '#64748b', fontSize: '0.82rem', marginBottom: '1rem' }}>
-          It appears on that entity's form right away. "Show on invoice" only applies to a sale field.
+      <div className="card set-card">
+        <h3>Add a field</h3>
+        <p className="set-hint">
+          Keep a detail ProfixBook doesn't have a box for. It shows on the form straight away.
         </p>
         <form onSubmit={addField}>
           <div className="grid-2">
             <div className="form-group">
-              <label>Applies to</label>
-              <select value={entity} onChange={e => setEntity(e.target.value as CustomFieldEntity)}>
+              <label htmlFor="cf-on">Add it to</label>
+              <select id="cf-on" value={entity} onChange={e => setEntity(e.target.value as CustomFieldEntity)}>
                 {entityOrder.map(en => <option key={en} value={en}>{entityLabel(en)}</option>)}
               </select>
             </div>
             <div className="form-group">
-              <label>Label</label>
-              <input value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. CAC Number" />
+              <label htmlFor="cf-name">Name</label>
+              <input id="cf-name" value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Shelf position" />
             </div>
           </div>
-          <div className="grid-2">
-            <div className="form-group">
-              <label>Key</label>
-              <input value={key} onChange={e => setKey(e.target.value)} placeholder="e.g. cac_number" />
-              <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>Lowercase, no spaces — used internally.</small>
-            </div>
-            <div className="form-group">
-              <label>Type</label>
-              <select value={type} onChange={e => setType(e.target.value as CustomFieldDef['type'])}>
-                <option value="text">Text</option>
-                <option value="number">Number</option>
-                <option value="date">Date</option>
-                <option value="select">Select (choose one)</option>
-              </select>
-            </div>
+          <div className="form-group">
+            <label htmlFor="cf-type">What people fill in</label>
+            <select id="cf-type" value={type} onChange={e => setType(e.target.value as CustomFieldDef['type'])}>
+              <option value="text">Text</option>
+              <option value="number">Number</option>
+              <option value="date">Date</option>
+              <option value="select">Choose from a list</option>
+            </select>
           </div>
           {type === 'select' && (
             <div className="form-group">
-              <label>Options (comma-separated)</label>
-              <input value={options} onChange={e => setOptions(e.target.value)} placeholder="e.g. Bronze, Silver, Gold" />
+              <label htmlFor="cf-opts">Choices, separated by commas</label>
+              <input id="cf-opts" value={options} onChange={e => setOptions(e.target.value)} placeholder="e.g. Bronze, Silver, Gold" />
             </div>
           )}
           <div style={{ display: 'flex', gap: '1.5rem', marginBottom: '1rem' }}>
@@ -2138,7 +2136,7 @@ function CustomFieldsTab() {
             )}
           </div>
           <button className="btn-primary" type="submit" disabled={createMut.pending}>
-            <Plus size={15} /> Add Field
+            <Plus size={15} /> Add field
           </button>
         </form>
       </div>
@@ -2148,13 +2146,13 @@ function CustomFieldsTab() {
         if (rows.length === 0) return null;
         return (
           <div className="card" key={en} style={{ marginBottom: '1.25rem' }}>
-            <h3 style={{ marginBottom: '0.75rem' }}>{entityLabel(en)}</h3>
+            <h3>{entityLabel(en)}</h3>
             <div className="lookup-list">
               {rows.map(d => (
                 <div key={d.id} className="lookup-row">
                   <span style={{ flex: 1 }}>
                     <strong>{d.label}</strong>
-                    <span style={{ color: '#94a3b8', fontSize: '0.78rem' }}> · {d.key} · {d.type}{d.required ? ' · required' : ''}{d.show_on_invoice ? ' · on invoice' : ''}</span>
+                    <span style={{ color: '#94a3b8', fontSize: '0.78rem' }}> · {({ text: 'Text', number: 'Number', date: 'Date', select: 'List' } as Record<string, string>)[d.type]}{d.required ? ' · required' : ''}{d.show_on_invoice ? ' · on invoice' : ''}</span>
                     {d.type === 'select' && d.options && (
                       <span style={{ color: '#94a3b8', fontSize: '0.78rem' }}> ({d.options.join(', ')})</span>
                     )}
@@ -2171,13 +2169,13 @@ function CustomFieldsTab() {
         );
       })}
       {(defs ?? []).length === 0 && !loading && (
-        <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No custom fields yet — add your first one above.</p>
+        <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No custom fields yet.</p>
       )}
 
       {deleteDef && (
         <ConfirmDialog
           title="Remove Custom Field"
-          message={<>Remove <strong>{deleteDef.label}</strong>? Values already saved under this key are cleared from every record, and the field disappears from every form.</>}
+          message={<>Remove <strong>{deleteDef.label}</strong>? What people already typed in it is cleared from every record, and it disappears from every form.</>}
           confirmLabel="Remove"
           pending={removeMut.pending}
           onConfirm={confirmDelete}
@@ -2201,10 +2199,10 @@ function EinvoicingTab() {
     return (
       <div className="card" style={{ maxWidth: 520, textAlign: 'center', padding: '2.5rem 1.5rem' }}>
         <ShieldCheck size={26} color="#2563eb" style={{ marginBottom: '0.5rem' }} />
-        <h3 style={{ marginBottom: '0.35rem' }}>E-invoicing readiness</h3>
+        <h3>E-invoicing readiness</h3>
         <p style={{ color: '#64748b', fontSize: '0.875rem' }}>
-          See exactly what master data Nigeria's e-invoicing (NRS) rollout will want, well before the deadline —
-          on the {planFor('einvoicing')} plan and above.
+          See which business details Nigeria's e-invoicing rules will ask for, well before the deadline.
+          On the {planFor('einvoicing')} plan and above.
         </p>
       </div>
     );
@@ -2212,70 +2210,44 @@ function EinvoicingTab() {
 
   if (loading) return <Loading />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
-  if (!data) return null;
+  if (!data) return <ErrorState message="Your e-invoicing details didn't load." onRetry={refetch} />;
 
   const pct = data.overall_percent;
-  const pctColor = pct >= 80 ? '#16a34a' : pct >= 40 ? '#d97706' : '#dc2626';
-  const Row = ({ ok, label }: { ok: boolean; label: string }) => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.88rem', padding: '0.3rem 0' }}>
-      {ok ? <Check size={15} color="#16a34a" /> : <X size={15} color="#dc2626" />}
-      <span style={{ color: ok ? '#1e293b' : '#64748b' }}>{label}</span>
-    </div>
-  );
+  const rows = [
+    { ok: data.business.tin, label: 'Your tax number (TIN)', fix: 'Settings, Tax and books', to: '/settings?tab=books' },
+    { ok: data.business.rc_number, label: 'Your CAC number (RC)', fix: 'Settings, Tax and books', to: '/settings?tab=books' },
+    { ok: data.business.address, label: 'Your business address', fix: 'Settings, Business', to: '/settings' },
+    { ok: data.products.ready >= data.products.total, label: 'Tax category and code on each product', count: `${data.products.ready} of ${data.products.total}`,
+      fix: bizLabel(retail, 'Finished Goods', 'Products'), to: '/finished-goods' },
+    { ok: data.customers_b2b.ready >= data.customers_b2b.total, label: 'Tax number for each business customer', count: `${data.customers_b2b.ready} of ${data.customers_b2b.total}`,
+      fix: 'Customers', to: '/customers' },
+  ];
 
   return (
-    <div className="grid-2" style={{ alignItems: 'start' }}>
-      <div className="card">
-        <h3 style={{ marginBottom: '0.25rem' }}>Readiness Score</h3>
-        <p style={{ color: '#64748b', fontSize: '0.82rem', marginBottom: '1rem' }}>
-          Nigeria's e-invoicing mandate isn't enforced yet — businesses over ₦1–5bn turnover from January 2027,
-          everyone else (most ProfixBook customers) live July 2027, enforced January 2028. It needs an accredited
-          access-point provider, which ProfixBook hasn't connected yet — this score covers only the master data
-          you can get ready today.
-        </p>
-        <div style={{ fontSize: '2.5rem', fontWeight: 800, color: pctColor, lineHeight: 1 }}>{pct}%</div>
-        <div style={{ height: 8, background: '#f1f5f9', borderRadius: 4, marginTop: '0.5rem', marginBottom: '1.25rem', overflow: 'hidden' }}>
-          <div style={{ width: `${pct}%`, height: '100%', background: pctColor, borderRadius: 4 }} />
+    <div className="set-form">
+      <SetCard title="Getting ready for e-invoicing"
+        hint="Nigeria is bringing in electronic invoices: large businesses first, everyone else from July 2027, enforced from January 2028. These are the details it will ask for.">
+        <div className="ei-score" role="img" aria-label={`${pct}% ready`}>
+          <strong>{pct}%</strong><span>ready</span>
+          <div><i style={{ width: `${pct}%` }} /></div>
         </div>
-
-        <p style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '0.25rem' }}>Business</p>
-        <Row ok={data.business.tin} label="TIN on file" />
-        <Row ok={data.business.rc_number} label="RC (CAC) number on file" />
-        <Row ok={data.business.address} label="Business address on file" />
-        <small style={{ color: '#94a3b8', fontSize: '0.72rem', display: 'block', marginTop: '0.35rem' }}>
-          Fill these in under Settings → Business & Profile → Tax & compliance.
-        </small>
-
-        <hr className="divider" />
-        <p style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '0.25rem' }}>Products</p>
-        <p style={{ fontSize: '0.88rem' }}>
-          <strong>{data.products.ready}</strong> of <strong>{data.products.total}</strong> products have a tax
-          category and classification code.
+        <ul className="ei-list">
+          {rows.map(row => (
+            <li key={row.label} className={row.ok ? 'is-ok' : ''}>
+              {row.ok ? <Check size={16} aria-hidden="true" /> : <X size={16} aria-hidden="true" />}
+              <span>{row.label}<small>{row.count ? `${row.count} done` : row.ok ? 'On file' : `Goes in ${row.fix}`}</small></span>
+              {row.ok ? <small>Done</small> : <RouterLink to={row.to} aria-label={`${row.label}: add in ${row.fix}`}>Add</RouterLink>}
+            </li>
+          ))}
+        </ul>
+      </SetCard>
+      <SetCard title="What happens next">
+        <p className="set-hint">
+          Invoices will be sent through a provider approved by the tax office, which gives each one a reference number and a QR code.
+          ProfixBook isn't connected to a provider yet. Your invoices already have numbers in order, and corrections are made with a
+          return or credit note, never by editing.
         </p>
-        <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>Add these under {bizLabel(retail, 'Finished Goods', 'Products')} → Edit for each product.</small>
-
-        <hr className="divider" />
-        <p style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '0.25rem' }}>B2B Customers</p>
-        <p style={{ fontSize: '0.88rem' }}>
-          <strong>{data.customers_b2b.ready}</strong> of <strong>{data.customers_b2b.total}</strong> B2B customers have a TIN on file.
-        </p>
-        <small style={{ color: '#94a3b8', fontSize: '0.72rem' }}>Mark a customer B2B and add their TIN under Customers → Edit.</small>
-      </div>
-
-      <div className="card">
-        <h3 style={{ marginBottom: '0.5rem' }}>When you're ready to connect a provider</h3>
-        <p style={{ color: '#64748b', fontSize: '0.85rem' }}>
-          Invoices go through an accredited access-point provider, which returns a reference number (IRN) and a QR
-          code for the invoice. ProfixBook hasn't partnered with one yet — that's a business decision for you, not
-          something we can pick on your behalf. Once you have, we build the adapter against their field
-          specification (it has changed before, so get the current one directly from them).
-        </p>
-        <p style={{ color: '#64748b', fontSize: '0.85rem', marginTop: '0.75rem' }}>
-          Everything else is already in place for that day: sequential invoice numbers, credit notes as their own
-          linked documents rather than edits, and an issued invoice's value can no longer change once it's created
-          — corrections only ever happen through a return or credit note.
-        </p>
-      </div>
+      </SetCard>
     </div>
   );
 }

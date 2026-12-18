@@ -39,7 +39,7 @@ export default function ApprovalModal({ onApprove, onCancel, pending, error }: {
         </p>
         {admins.length === 0 ? (
           <p style={{ fontSize: '0.85rem', color: '#dc2626' }}>
-            No admin has set up an approval PIN yet — ask one to do this under Settings → Pricing.
+            No admin has set up an approval PIN yet. Ask one to do this under Settings → Pricing.
           </p>
         ) : (
           <>

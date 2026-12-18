@@ -46,3 +46,24 @@
     tr:last-child td { border-bottom: none; }
   }
 }
+
+.ask-card { display: flex; flex-direction: column; height: min(640px, 72vh); max-width: 860px; padding: 1rem; }
+.ask-scroll { flex: 1; display: flex; flex-direction: column; gap: 0.75rem; overflow-y: auto; padding: 0.25rem 0.25rem 0.75rem; }
+.ask-start {
+  margin: auto; text-align: center; max-width: 560px;
+  h2 { margin: 0 0 0.25rem; font-size: 1.25rem; }
+  p { margin: 0 0 1.25rem; color: $gray-500; }
+}
+.ask-ideas {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem;
+  button {
+    min-height: 52px; padding: 0.6rem 0.9rem; border: 1px solid $gray-200; border-radius: $radius; background: $white;
+    color: $gray-800; font: inherit; font-size: $font-size-sm; font-weight: 500; text-align: left; line-height: 1.4; cursor: pointer;
+    @media (hover: hover) { &:hover:not(:disabled) { border-color: $primary; background: $primary-light; } }
+    &:focus-visible { outline: none; box-shadow: $ring; }
+    &:disabled { opacity: 0.6; cursor: default; }
+  }
+}
+@media (max-width: 640px) { .ask-ideas { grid-template-columns: 1fr; button { min-height: 44px; } } }
+.ask-wait { align-self: flex-start; padding: 0.6rem 0.9rem; color: $gray-500; font-size: $font-size-sm; }
+.ask-form { flex-shrink: 0; display: flex; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid $gray-200; .dt-search { flex: 1; min-width: 0; max-width: none; } }

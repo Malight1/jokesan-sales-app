@@ -16,7 +16,7 @@ import Modal from '../components/Modal';
 import { prettyDate } from '../lib/invoice';
 import StockViews from '../components/StockViews';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 const blankForm = () => ({
   expense_date: new Date().toISOString().split('T')[0],

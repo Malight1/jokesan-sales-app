@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, } from 'recharts';
 import { Download, MessageCircle, ArrowLeft, Check, FileSpreadsheet, FileText } from 'lucide-react';
 import { sales as salesApi, expenses as expensesApi, finishedGoods as goodsApi, customers as customersApi,
          purchases as purchasesApi, suppliers as suppliersApi, reports as reportsApi, returns as returnsApi, pricing, lookups, stock,
@@ -26,8 +26,12 @@ import { isRetail, label } from '../retail';
 import './Reports.scss';
 import { prettyDate } from '../lib/invoice';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
-const COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2'];
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+const shortNaira = (v: number) => {
+  const a = Math.abs(v);
+  return '₦' + (a >= 1e9 ? `${+(v / 1e9).toFixed(1)}b` : a >= 1e6 ? `${+(v / 1e6).toFixed(1)}m` : a >= 1e3 ? `${Math.round(v / 1e3)}k` : Math.round(v));
+};
+const lateOf = (a: Record<string, number>) => Object.entries(a).reduce((t, [k, v]) => t + (k === 'current' ? 0 : v), 0);
 
 type Tab = ReportId;
 
@@ -49,6 +53,9 @@ function ReportView({ tab }: { tab: Tab }) {
   const def = reportById(tab)!;
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  // Periods are picked by name; the two date boxes only show on request.
+  const [customDates, setCustomDates] = useState(false);
+  const [presetId, setPresetId] = useState('');
   // '' = every branch. Only offered to multi-branch companies.
   const [branch, setBranch] = useState('');
   // How the Sales tab's trend chart buckets rows — From/To only narrows
@@ -198,6 +205,7 @@ function ReportView({ tab }: { tab: Tab }) {
   const expTypeMap: Record<string, number> = {};
   expenses.forEach(e => { const n = typeName(e.expense_type_id); expTypeMap[n] = (expTypeMap[n] || 0) + expenseCost(e); });
   const expenseByType = Object.entries(expTypeMap).map(([name, value]) => ({ name, value }));
+  const expenseBars = [...expenseByType].sort((a, b) => b.value - a.value);
 
   // Debtors: customers with outstanding balances
   const custName = (id: string | null) => {
@@ -249,7 +257,7 @@ function ReportView({ tab }: { tab: Tab }) {
   const creditors = Object.values(creditorMap).sort((a, b) => b.balance - a.balance);
   const totalOwed = creditors.reduce((sum, c) => sum + c.balance, 0);
 
-  const asOfLabel = to ? `up to ${to}` : 'up to today';
+  const asOfLabel = to ? `up to ${prettyDate(to)}` : 'up to today';
 
   // VAT by month: charged on sales (less returns) against VAT paid to
   // suppliers and on expenses that can be claimed back.
@@ -287,6 +295,7 @@ function ReportView({ tab }: { tab: Tab }) {
 
   const productProfit = prodProfitQ.data ?? [];
   const productRevenue = productProfit.reduce((sum, r) => sum + Number(r.total_revenue || 0), 0);
+  const bestProduct = [...productProfit].sort((a, b) => Number(b.profit) - Number(a.profit))[0];
   const productProfitTotal = productProfit.reduce((sum, r) => sum + Number(r.profit || 0), 0);
 
   const remindDebtor = async (d: { id: string | null; name: string; phone: string | null; balance: number }) => {
@@ -301,9 +310,6 @@ function ReportView({ tab }: { tab: Tab }) {
     if (d.id) await customersApi.markReminded(d.id);
   };
 
-  // The page header shows the period now, so card headings stay plain.
-  const rangeLabel = '';
-
   // ---- Table column definitions (DataTable gives each one search, sort and paging) ----
   const salesCols: Column<any>[] = [
     { key: 'transaction_date', header: 'Date', value: r => r.transaction_date, render: (r: any) => <span className="nowrap">{prettyDate(r.transaction_date)}</span> },
@@ -312,17 +318,16 @@ function ReportView({ tab }: { tab: Tab }) {
       render: r => <PaidBy parts={paidBy.get(r.id)} loading={salePayQ.loading} /> },
     ...(multi && !branch ? [{ key: 'branch', header: 'Branch', value: (r: any) => nameOf(r.branch_id) } as Column<any>] : []),
     { key: 'total_amount', header: 'Total', align: 'right', value: r => r.total_amount, render: r => <strong>{fmt(r.total_amount)}</strong> },
-    { key: 'amount_paid', header: 'Paid', align: 'right', value: r => r.amount_paid, render: r => fmt(r.amount_paid) },
-    { key: 'balance', header: 'Balance', align: 'right', value: r => r.balance,
-      render: r => <span style={{ color: r.balance > 0 ? '#dc2626' : '#16a34a', fontWeight: 600 }}>{fmt(r.balance)}</span> },
+    { key: 'balance', header: 'Still owed', align: 'right', value: r => r.balance,
+      render: r => r.balance > 0 ? <strong className="text-danger">{fmt(r.balance)}</strong> : <span className="rv-nil">{fmt(0)}</span> },
     { key: 'gross_profit', header: 'Profit', align: 'right', value: r => r.gross_profit,
-      render: r => <span style={{ color: '#16a34a', fontWeight: 600 }}>{fmt(r.gross_profit)}</span> },
+      render: r => <span className={r.gross_profit < 0 ? 'text-danger' : undefined}>{fmt(r.gross_profit)}</span> },
   ];
 
   const expenseCols: Column<any>[] = [
     { key: 'expense_date', header: 'Date', value: r => r.expense_date, render: (r: any) => <span className="nowrap">{prettyDate(r.expense_date)}</span> },
     { key: 'type', header: 'Type', value: r => typeName(r.expense_type_id) },
-    { key: 'description', header: 'Description', value: r => r.description ?? '—' },
+    { key: 'description', header: 'Description', value: r => r.description ?? '' },
     { key: 'amount', header: 'Amount', align: 'right', value: r => r.amount, render: r => <strong>{fmt(r.amount)}</strong> },
   ];
 
@@ -342,7 +347,7 @@ function ReportView({ tab }: { tab: Tab }) {
     { key: 'expenses', header: 'VAT on expenses', align: 'right', value: r => r.expenses, render: r => fmt(r.expenses) },
     { key: 'due', header: 'VAT to pay', align: 'right', value: r => r.due,
       render: r => r.due < 0
-        ? <strong style={{ color: '#16a34a' }}>{fmt(-r.due)} to claim back</strong>
+        ? <strong className="text-success">{fmt(-r.due)} to claim back</strong>
         : <strong>{fmt(r.due)}</strong> },
   ];
 
@@ -350,15 +355,15 @@ function ReportView({ tab }: { tab: Tab }) {
   const agingCols: Column<any>[] = AGING.map(b => ({
     key: b.key, header: AGING_SHORT[b.key], align: 'right' as const, value: (r: any) => r.aging[b.key],
     render: (r: any) => r.aging[b.key] > 0
-      ? <span style={{ color: b.key === 'current' ? undefined : b.key === 'd30' ? '#b45309' : '#dc2626', fontWeight: b.key === 'current' ? 400 : 600 }}>{fmt(r.aging[b.key])}</span>
-      : <span style={{ color: '#cbd5e1' }}>-</span>,
+      ? <span className={`aging-cell is-${b.key}`}>{fmt(r.aging[b.key])}</span>
+      : <span className="rv-nil">-</span>,
   }));
   const debtorCols: Column<any>[] = [
     { key: 'name', header: 'Customer', value: r => r.name, render: r => <strong>{r.name}</strong> },
     { key: 'count', header: 'Invoices', align: 'right', value: r => r.count },
     ...agingCols,
     { key: 'balance', header: 'Owed', align: 'right', value: r => r.balance,
-      render: r => <span style={{ color: '#dc2626', fontWeight: 700 }}>{fmt(r.balance)}</span> },
+      render: r => <strong className="text-danger">{fmt(r.balance)}</strong> },
     { key: 'remind', header: '', sortable: false, align: 'right', value: () => '',
       render: r => (
         <button className="btn-secondary btn-sm" onClick={() => remindDebtor(r)} title="Send WhatsApp payment reminder">
@@ -372,16 +377,16 @@ function ReportView({ tab }: { tab: Tab }) {
     { key: 'count', header: 'Bills', align: 'right', value: r => r.count },
     ...agingCols,
     { key: 'balance', header: 'Owed', align: 'right', value: r => r.balance,
-      render: r => <span style={{ color: '#d97706', fontWeight: 700 }}>{fmt(r.balance)}</span> },
+      render: r => <strong>{fmt(r.balance)}</strong> },
   ];
 
   const productCols: Column<any>[] = [
     { key: 'product_name', header: 'Product', value: r => r.product_name, render: r => <strong>{r.product_name}</strong> },
-    { key: 'qty_sold', header: 'Qty Sold', align: 'right', value: r => Number(r.qty_sold), render: r => Number(r.qty_sold).toLocaleString() },
-    { key: 'total_revenue', header: 'Revenue', align: 'right', value: r => Number(r.total_revenue), render: r => fmt(Number(r.total_revenue)) },
-    { key: 'total_cogs', header: 'COGS', align: 'right', value: r => Number(r.total_cogs), render: r => fmt(Number(r.total_cogs)) },
-    { key: 'profit', header: 'Gross Profit', align: 'right', value: r => Number(r.profit),
-      render: r => <span style={{ fontWeight: 700, color: Number(r.profit) >= 0 ? '#16a34a' : '#dc2626' }}>{fmt(Number(r.profit))}</span> },
+    { key: 'qty_sold', header: 'Qty sold', align: 'right', value: r => Number(r.qty_sold), render: r => Number(r.qty_sold).toLocaleString() },
+    { key: 'total_revenue', header: 'Sold for', align: 'right', value: r => Number(r.total_revenue), render: r => fmt(Number(r.total_revenue)) },
+    { key: 'total_cogs', header: 'Cost', align: 'right', value: r => Number(r.total_cogs), render: r => fmt(Number(r.total_cogs)) },
+    { key: 'profit', header: 'Profit', align: 'right', value: r => Number(r.profit),
+      render: r => <strong className={Number(r.profit) < 0 ? 'text-danger' : undefined}>{fmt(Number(r.profit))}</strong> },
     { key: 'margin_pct', header: 'Margin', align: 'right', value: r => Number(r.margin_pct),
       render: r => <span className={Number(r.margin_pct) >= 20 ? 'badge-success' : Number(r.margin_pct) > 0 ? 'badge-warning' : 'badge-danger'}>
         {Number(r.margin_pct).toFixed(1)}%
@@ -393,21 +398,21 @@ function ReportView({ tab }: { tab: Tab }) {
   const returnedLoss = returnsData.reduce((s, r) => s + Number(r.loss_value || 0), 0);
   const returnCols: Column<any>[] = [
     { key: 'product_name', header: 'Product', value: r => r.product_name, render: r => <strong>{r.product_name}</strong> },
-    { key: 'qty_returned', header: 'Qty Returned', align: 'right', value: r => Number(r.qty_returned), render: r => Number(r.qty_returned).toLocaleString() },
+    { key: 'qty_returned', header: 'Qty returned', align: 'right', value: r => Number(r.qty_returned), render: r => Number(r.qty_returned).toLocaleString() },
     { key: 'value_returned', header: 'Value', align: 'right', value: r => Number(r.value_returned), render: r => fmt(Number(r.value_returned)) },
-    { key: 'resellable_qty', header: 'Resellable', align: 'right', value: r => Number(r.resellable_qty), render: r => Number(r.resellable_qty).toLocaleString() },
-    { key: 'loss_value', header: 'Written Off', align: 'right', value: r => Number(r.loss_value),
-      render: r => Number(r.loss_value) > 0 ? <span style={{ color: '#dc2626', fontWeight: 600 }}>{fmt(Number(r.loss_value))}</span> : '—' },
+    { key: 'resellable_qty', header: 'Back on the shelf', align: 'right', value: r => Number(r.resellable_qty), render: r => Number(r.resellable_qty).toLocaleString() },
+    { key: 'loss_value', header: 'Thrown away', align: 'right', value: r => Number(r.loss_value),
+      render: r => Number(r.loss_value) > 0 ? <strong className="text-danger">{fmt(Number(r.loss_value))}</strong> : <span className="rv-nil">{fmt(0)}</span> },
   ];
 
   const discountsData = discountsQ.data ?? [];
   const discountedValue = discountsData.reduce((s, r) => s + Number(r.discount_value || 0), 0);
   const discountCols: Column<any>[] = [
     { key: 'reason', header: 'Reason', value: r => r.reason, render: r => <strong>{r.reason}</strong> },
-    { key: 'line_count', header: 'Lines', align: 'right', value: r => Number(r.line_count), render: r => Number(r.line_count).toLocaleString() },
+    { key: 'line_count', header: 'Times', align: 'right', value: r => Number(r.line_count), render: r => Number(r.line_count).toLocaleString() },
     { key: 'qty', header: 'Qty', align: 'right', value: r => Number(r.qty), render: r => Number(r.qty).toLocaleString() },
-    { key: 'discount_value', header: 'Discount Given', align: 'right', value: r => Number(r.discount_value),
-      render: r => <span style={{ color: '#dc2626', fontWeight: 600 }}>{fmt(Number(r.discount_value))}</span> },
+    { key: 'discount_value', header: 'Given away', align: 'right', value: r => Number(r.discount_value),
+      render: r => <strong>{fmt(Number(r.discount_value))}</strong> },
   ];
 
   // ---- Exports per tab ----
@@ -713,21 +718,36 @@ function ReportView({ tab }: { tab: Tab }) {
       {(def.filter !== 'none' || (def.branch && multi)) && tab !== 'accountant' && (
         <div className="rv-filters">
           {def.filter === 'dates' && (
-            <>
+            <div className="rv-presets" role="group" aria-label="Period">
+              <button type="button" className={!customDates && !from && !to ? 'is-on' : ''} aria-pressed={!customDates && !from && !to}
+                      onClick={() => { setCustomDates(false); setFrom(''); setTo(''); }}>All time</button>
+              {[TODAY, ...PRESETS.filter(x => x.id !== 'last-quarter' && x.id !== 'last-year')].map(pr => {
+                const [pf, pt] = pr.range();
+                const on = !customDates && presetId === pr.id && from === pf && to === pt;
+                return (
+                  <button key={pr.id} type="button" className={on ? 'is-on' : ''} aria-pressed={on}
+                          onClick={() => { setCustomDates(false); setPresetId(pr.id); setFrom(pf); setTo(pt); }}>{pr.label}</button>
+                );
+              })}
+              <button type="button" className={customDates ? 'is-on' : ''} aria-pressed={customDates} onClick={() => setCustomDates(true)}>Choose dates</button>
+            </div>
+          )}
+          {def.filter === 'dates' && customDates && (
+            <div className="rv-dates">
               <div className="form-group">
                 <label htmlFor="rv-from">From</label>
-                <input id="rv-from" type="date" value={from} onChange={e => setFrom(e.target.value)} />
+                <input id="rv-from" type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} />
               </div>
               <div className="form-group">
                 <label htmlFor="rv-to">To</label>
-                <input id="rv-to" type="date" value={to} onChange={e => setTo(e.target.value)} />
+                <input id="rv-to" type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} />
               </div>
-            </>
+            </div>
           )}
           {def.filter === 'asof' && (
             <div className="form-group">
               <label htmlFor="rv-asof">Unpaid as of</label>
-              <input id="rv-asof" type="date" value={to} onChange={e => setTo(e.target.value)} />
+              <input id="rv-asof" type="date" value={to || todayIso()} onChange={e => setTo(e.target.value)} />
             </div>
           )}
           {def.branch && multi && (
@@ -739,8 +759,8 @@ function ReportView({ tab }: { tab: Tab }) {
               </select>
             </div>
           )}
-          {(from || to || branch) && (
-            <button className="btn-ghost btn-sm" style={{ marginBottom: 4 }} onClick={() => { setFrom(''); setTo(''); setBranch(''); }}>Clear</button>
+          {def.filter === 'asof' && to && (
+            <button className="btn-ghost btn-sm" onClick={() => setTo('')}>Back to today</button>
           )}
         </div>
       )}
@@ -794,62 +814,76 @@ function ReportView({ tab }: { tab: Tab }) {
             <button type="button" className="btn-secondary" onClick={() => downloadPack('pdf')} disabled={!!packing || !from || !to}>
               <FileText size={16} aria-hidden="true" /> {packing === 'pdf' ? 'Building…' : 'Download PDF'}
             </button>
-            <p>Excel has one sheet for each part, so your accountant can work with the numbers. Send the file on WhatsApp or by email.</p>
+            <p>Excel has one sheet for each part, so your accountant can work with the numbers. Send the file to them by email.</p>
           </div>
         </div>
       )}
 
       {tab === 'pnl' && (
-        <div className="card" style={{ maxWidth: 560 }}>
-          <h3 style={{ marginBottom: '1rem' }}>Profit &amp; Loss{rangeLabel}</h3>
-          {[
-            ...(returnsExVat !== 0 ? [
-              { label: 'Sales (before VAT)', value: grossSales },
-              { label: 'Less returns', value: -returnsExVat },
-            ] : []),
-            { label: 'Revenue', value: totalSales, strong: returnsExVat !== 0 },
-            { label: 'Cost of Goods Sold (COGS)', value: -totalCogs },
-            { label: 'Gross Profit', value: grossProfit, strong: true },
-            { label: 'Operating Expenses', value: -totalExpenses },
-            ...(stockLoss !== 0 ? [{ label: 'Stock written off or lost (at cost)', value: -stockLoss }] : []),
-            ...(tillShort !== 0 ? [{ label: tillShort > 0 ? 'Till cash short' : 'Till cash over', value: -tillShort }] : []),
-            ...(badDebts !== 0 ? [{ label: 'Bad debts written off', value: -badDebts }] : []),
-            { label: 'Net Profit', value: netProfit, strong: true, final: true },
-          ].map(row => (
-            <div key={row.label} style={{
-              display: 'flex', justifyContent: 'space-between', padding: '0.7rem 0',
-              borderBottom: row.final ? 'none' : '1px solid #f1f5f9',
-              borderTop: row.final ? '2px solid #e2e8f0' : 'none',
-              fontWeight: row.strong ? 700 : 400,
-            }}>
-              <span>{row.label}</span>
-              <span style={{ color: row.value < 0 ? '#dc2626' : row.strong ? (row.value >= 0 ? '#16a34a' : '#dc2626') : '#1e293b' }}>
-                {row.value < 0 ? `(${fmt(Math.abs(row.value))})` : fmt(row.value)}
-              </span>
+        <>
+          <div className={`rv-answer${netProfit < 0 ? ' is-neg' : ''}`}>
+            <div>
+              <span>{netProfit < 0 ? 'You lost' : 'You made'}</span>
+              <strong>{fmt(Math.abs(netProfit))}</strong>
             </div>
-          ))}
-          {stockLoss !== 0 && (
-            <p style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.75rem' }}>
-              Stock was taken off without a sale {extras?.stock_loss_count} time{extras?.stock_loss_count === 1 ? '' : 's'} in this period (expired, damaged, or a stock count came up short). It is counted at what it cost you.
+            <p>
+              {totalSales <= 0 ? 'No sales in this period, so only costs are counted.'
+                : netProfit < 0 ? <>You sold {fmt(totalSales)}, but your costs came to {fmt(totalSales - netProfit)}.</>
+                : <>You sold {fmt(totalSales)}. After every cost, you keep {fmt((netProfit / totalSales) * 100)} of every ₦100.</>}
             </p>
-          )}
-          {vatCollected !== 0 && (
-            <p style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.75rem' }}>
-              VAT collected in this period: <strong>{fmt(vatCollected)}</strong>. It is owed to the tax office, so it isn't counted as revenue.
-            </p>
-          )}
-        </div>
+          </div>
+          <div className="pl-grid">
+            <div className="card">
+              <h3 className="rv-h3">How it adds up</h3>
+              {[
+                ...(returnsExVat !== 0 ? [
+                  { label: 'Sales (before VAT)', value: grossSales },
+                  { label: 'Less returns', value: -returnsExVat },
+                ] : []),
+                { label: 'What you sold', value: totalSales, strong: returnsExVat !== 0 },
+                { label: 'What those goods cost you', value: -totalCogs },
+                { label: 'Gross profit', value: grossProfit, strong: true },
+                { label: 'Running costs', value: -totalExpenses },
+                ...(stockLoss !== 0 ? [{ label: 'Stock written off or lost (at cost)', value: -stockLoss }] : []),
+                ...(tillShort !== 0 ? [{ label: tillShort > 0 ? 'Till cash short' : 'Till cash over', value: -tillShort }] : []),
+                ...(badDebts !== 0 ? [{ label: 'Bad debts written off', value: -badDebts }] : []),
+                { label: 'Net profit', value: netProfit, strong: true, final: true },
+              ].map(row => (
+                <div key={row.label} className={`cf-row${row.final ? ' cf-total' : ''}${row.strong ? ' is-strong' : ''}`}>
+                  <span>{row.label}</span>
+                  <span className={row.strong && row.value < 0 ? 'text-danger' : undefined}>
+                    {row.value < 0 ? `(${fmt(Math.abs(row.value))})` : fmt(row.value)}
+                  </span>
+                </div>
+              ))}
+              {stockLoss !== 0 && (
+                <p className="rv-small">
+                  Stock was taken off without a sale {extras?.stock_loss_count} time{extras?.stock_loss_count === 1 ? '' : 's'} in this period (expired, damaged, or a stock count came up short). It is counted at what it cost you.
+                </p>
+              )}
+              {vatCollected !== 0 && (
+                <p className="rv-small">
+                  VAT collected in this period: <strong>{fmt(vatCollected)}</strong>. It is owed to the tax office, so it isn't counted as a sale.
+                </p>
+              )}
+            </div>
+            <div className="card">
+              <h3 className="rv-h3">Where running costs went</h3>
+              {expenseBars.length === 0 ? <p className="rv-small">No expenses in this period.</p> : <ShareBars rows={expenseBars.slice(0, 8)} total={totalExpenses} />}
+              {expenseBars.length > 0 && <Link to="/reports/expenses" className="rv-more">See every expense</Link>}
+            </div>
+          </div>
+        </>
       )}
 
       {tab === 'cashflow' && (
         <div className="card">
-          <h3 style={{ marginBottom: '0.35rem' }}>Cash flow{rangeLabel}</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem', maxWidth: '72ch' }}>
+          <p className="rv-intro">
             Money that actually came in and went out, on the day it moved. Profit is different: a sale counts as profit when you make it,
             even if the customer hasn't paid yet, and the stock you buy only counts when it sells.{multi && branch ? ' This report covers every branch.' : ''}
           </p>
           {cashQ.loading && !cash ? <Loading label="Adding up money in and out…" /> : !cash ? (
-            <p style={{ color: '#64748b' }}>The cash flow report isn't available yet.</p>
+            <p className="rv-small">The cash flow report isn't available yet.</p>
           ) : (
             <>
               <div className="cf-grid">
@@ -873,11 +907,11 @@ function ReportView({ tab }: { tab: Tab }) {
                 <strong>{naira(cashInTotal - cashOutTotal)}</strong>
               </div>
               {movedBetween > 0 && (
-                <p style={{ color: '#64748b', fontSize: '0.8rem', margin: '0.5rem 0 0' }}>
+                <p className="rv-small">
                   {naira(movedBetween)} was moved between your own accounts. That isn't money in or out, so it's left out of the totals.
                 </p>
               )}
-              <h4 className="cf-title" style={{ marginTop: '1.5rem' }}>By account</h4>
+              <h4 className="cf-title is-next">By account</h4>
               <DataTable
                 columns={cashAccountCols}
                 rows={cashAccounts}
@@ -885,6 +919,7 @@ function ReportView({ tab }: { tab: Tab }) {
                 searchKeys={[r => r.name]}
                 searchPlaceholder="Search accounts…"
                 emptyMessage="No money accounts yet."
+                mobileRow={r => <MRow title={r.name} sub={`${naira(r.money_in)} in, ${naira(r.money_out)} out`} value={naira(r.closing)} note="at the end" />}
               />
             </>
           )}
@@ -893,13 +928,12 @@ function ReportView({ tab }: { tab: Tab }) {
 
       {tab === 'balance' && (
         <div className="card">
-          <h3 style={{ marginBottom: '0.35rem' }}>Balance sheet</h3>
           <p className="bs-intro">
             What the business owns and what it owes, right now{bs ? `, ${prettyDay(bs.as_of)}` : ''}. The difference is the owner's share.
-            Banks ask for this when you apply for a loan. The date and branch filters don't change it.
+            Banks ask for this when you apply for a loan.
           </p>
           {bsQ.loading && !bs ? <Loading label="Adding up what you own and owe…" /> : !bs ? (
-            <p style={{ color: '#64748b' }}>The balance sheet isn't available yet.</p>
+            <p className="rv-small">The balance sheet isn't available yet.</p>
           ) : (
             <>
               <div className="cf-grid">
@@ -940,6 +974,39 @@ function ReportView({ tab }: { tab: Tab }) {
       )}
 
       {tab === 'sales' && (
+        <>
+        <Figures items={[
+          { label: 'Sold', value: fmt(totalSales), sub: `${sales.length.toLocaleString()} sale${sales.length === 1 ? '' : 's'}${returnsExVat ? ', after returns' : ''}` },
+          { label: 'Gross profit', value: fmt(grossProfit), sub: totalSales > 0 ? `${((grossProfit / totalSales) * 100).toFixed(0)}% of sales` : undefined, tone: grossProfit < 0 ? 'bad' : undefined },
+          { label: 'Average sale', value: fmt(sales.length ? totalSales / sales.length : 0) },
+        ]} />
+        <div className="card rv-chart">
+          <div className="rv-chart-head">
+            <h3>Sales and expenses by {period}</h3>
+            <div className="seg" role="group" aria-label="Group the chart by">
+              {(['day', 'month', 'year'] as const).map(p => (
+                <button key={p} type="button" className={period === p ? 'is-on' : ''} aria-pressed={period === p} onClick={() => setPeriod(p)}>
+                  {p === 'day' ? 'Day' : p === 'month' ? 'Month' : 'Year'}
+                </button>
+              ))}
+            </div>
+          </div>
+          {monthlySales.length === 0 ? <p className="rv-small">Nothing recorded in this period.</p> : (
+            <>
+              <ul className="rv-legend" aria-hidden="true"><li><i className="is-sales" /> Sales</li><li><i /> Expenses</li></ul>
+              <ResponsiveContainer width="100%" height={260}>
+                <BarChart data={monthlySales} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} barGap={4}>
+                  <CartesianGrid vertical={false} stroke="#f1f5f9" />
+                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                  <YAxis width={56} tickFormatter={shortNaira} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                  <Tooltip formatter={(v: any) => fmt(v)} cursor={{ fill: '#f8fafc' }} />
+                  <Bar dataKey="sales" name="Sales" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false} />
+                  <Bar dataKey="expenses" name="Expenses" fill="#94a3b8" radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </>
+          )}
+        </div>
         <div className="card">
           <section className="pm-strip" aria-labelledby="pm-title">
             <div className="pm-head">
@@ -970,77 +1037,36 @@ function ReportView({ tab }: { tab: Tab }) {
               </div>
             )}
           </section>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
-            <h3 style={{ margin: 0 }}>Sales vs Expenses, by {period}</h3>
-            <div style={{ display: 'flex', gap: '0.35rem' }}>
-              {(['day', 'month', 'year'] as const).map(p => (
-                <button key={p} type="button"
-                  className={period === p ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
-                  onClick={() => setPeriod(p)}>
-                  {p === 'day' ? 'Daily' : p === 'month' ? 'Monthly' : 'Yearly'}
-                </button>
-              ))}
-            </div>
-          </div>
-          {monthlySales.length === 0 ? <p style={{ color: '#94a3b8', fontSize: '0.875rem' }}>No data in this range.</p> : (
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={monthlySales}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={(v: any) => '₦' + (v / 1000) + 'k'} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
-                <Tooltip formatter={(v: any) => fmt(v)} />
-                <Bar dataKey="sales" name="Sales" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="expenses" name="Expenses" fill="#dc2626" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-          <div style={{ marginTop: '1.5rem' }}>
-            <DataTable
-              columns={salesCols}
-              rows={salesShown}
-              getRowKey={r => r.id}
-              searchKeys={[r => custName(r.customer_id), r => r.transaction_date ?? '', r => r.payment_status ?? '', r => paidByLabel(paidBy.get(r.id))]}
-              searchPlaceholder="Search by customer, date, status or payment…"
-              emptyMessage={payFilter ? 'No sales in this period were paid that way.' : 'No sales in this period.'}
-            />
-          </div>
+          <DataTable
+            columns={salesCols}
+            rows={salesShown}
+            getRowKey={r => r.id}
+            searchKeys={[r => custName(r.customer_id), r => r.transaction_date ?? '', r => r.payment_status ?? '', r => paidByLabel(paidBy.get(r.id))]}
+            searchPlaceholder="Search by customer, date, status or payment…"
+            emptyMessage={payFilter ? 'No sales in this period were paid that way.' : 'No sales in this period.'}
+            mobileRow={r => (
+              <MRow title={custName(r.customer_id)} sub={`${prettyDate(r.transaction_date)} · ${paidByLabel(paidBy.get(r.id))}`}
+                    value={fmt(r.total_amount)} note={r.balance > 0 ? `${fmt(r.balance)} owed` : `${fmt(r.gross_profit)} profit`} tone={r.balance > 0 ? 'bad' : undefined} />
+            )}
+          />
         </div>
+        </>
       )}
 
       {tab === 'expenses' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-          <div className="card">
-            <h3 style={{ marginBottom: '1rem' }}>Expenses by Type</h3>
-            {expenseByType.length === 0 ? <p style={{ color: '#94a3b8', fontSize: '0.875rem' }}>No expenses in this range.</p> : (
-              <ResponsiveContainer width="100%" height={260}>
-                <PieChart>
-                  <Pie data={expenseByType} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90}
-                    label={({ name, percent }: any) => `${name} ${((percent || 0) * 100).toFixed(0)}%`}>
-                    {expenseByType.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip formatter={(v: any) => fmt(v)} />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-          <div className="card">
-            <h3 style={{ marginBottom: '1rem' }}>Expense Breakdown</h3>
-            {expenseByType.map((e, i) => (
-              <div key={e.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 0', borderBottom: '1px solid #f1f5f9' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <div style={{ width: 10, height: 10, borderRadius: '50%', background: COLORS[i % COLORS.length] }} />
-                  <span style={{ fontSize: '0.875rem' }}>{e.name}</span>
-                </div>
-                <strong style={{ fontSize: '0.875rem' }}>{fmt(e.value)}</strong>
-              </div>
-            ))}
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem 0', fontWeight: 700 }}>
-              <span>Total</span><span>{fmt(totalExpenses)}</span>
+        <>
+          <Figures items={[
+            { label: 'Spent', value: fmt(totalExpenses), sub: `${expenses.length.toLocaleString()} expense${expenses.length === 1 ? '' : 's'}` },
+            ...(expenseBars[0] ? [{ label: 'Biggest cost', value: expenseBars[0].name, sub: `${fmt(expenseBars[0].value)}, ${Math.round((expenseBars[0].value / (totalExpenses || 1)) * 100)}% of spending` }] : []),
+          ]} />
+          {expenseBars.length > 0 && (
+            <div className="card rv-chart">
+              <h3 className="rv-h3">Where the money went</h3>
+              <ShareBars rows={expenseBars} total={totalExpenses} />
             </div>
-          </div>
-          {/* The tab's export produces these rows, so they belong on screen too. */}
-          <div className="card" style={{ gridColumn: '1 / -1' }}>
-            <h3 style={{ marginBottom: '1rem' }}>All Expenses{rangeLabel}</h3>
+          )}
+          <div className="card">
+            <h3 className="rv-h3">Every expense</h3>
             <DataTable
               columns={expenseCols}
               rows={expenses}
@@ -1048,18 +1074,21 @@ function ReportView({ tab }: { tab: Tab }) {
               searchKeys={[e => typeName(e.expense_type_id), e => e.description ?? '', e => e.expense_date ?? '']}
               searchPlaceholder="Search by type, description or date…"
               emptyMessage="No expenses in this period."
+              mobileRow={e => <MRow title={e.description || typeName(e.expense_type_id)} sub={`${typeName(e.expense_type_id)} · ${prettyDate(e.expense_date)}`} value={fmt(e.amount)} />}
             />
           </div>
-        </div>
+        </>
       )}
 
       {tab === 'stock' && (
+        <>
+        <Figures items={[
+          { label: 'What it cost you', value: fmt(stockValue), sub: branch ? `At ${nameOf(branch)}` : `${goods.filter(g => g.qty_balance > 0).length.toLocaleString()} products in stock` },
+          { label: 'At today\'s prices', value: fmt(stockAtPrice), sub: 'If you sold all of it' },
+          { label: 'Profit in it', value: fmt(stockAtPrice - stockValue), sub: 'Before running costs' },
+          ...(materialsAtCost > 0 ? [{ label: 'Raw materials', value: fmt(materialsAtCost), sub: 'At cost' }] : []),
+        ]} />
         <div className="card">
-          <h3 style={{ marginBottom: '0.35rem' }}>{label(retail, 'Finished Goods', 'Products')} stock at cost: {fmt(stockValue)}</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
-            What the stock on hand cost you{branch ? ` at ${nameOf(branch)}` : ''}. At today's selling prices it would bring in {fmt(stockAtPrice)}.
-            {materialsAtCost > 0 && <> Raw materials on hand cost {fmt(materialsAtCost)}.</>}
-          </p>
           <DataTable
             columns={stockCols}
             rows={goods}
@@ -1067,15 +1096,17 @@ function ReportView({ tab }: { tab: Tab }) {
             searchKeys={[g => g.name]}
             searchPlaceholder="Search products…"
             emptyMessage={label(retail, 'No finished goods yet.', 'No products yet.')}
+            mobileRow={g => <MRow title={g.name} sub={`${g.qty_balance.toLocaleString()} in stock`} value={fmt(costOf.get(g.id) ?? 0)} note={`${fmt(g.selling_price * Math.max(0, g.qty_balance))} to sell`} />}
           />
         </div>
+        </>
       )}
 
       {tab === 'debtors' && (
         <div className="card">
-          <h3 style={{ marginBottom: '0.35rem' }}>Owed to you: {fmt(totalOutstanding)}</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
-            Every unpaid invoice dated {asOfLabel}, however old. The From date doesn't hide older debts.
+          <div className="rv-total"><span>Owed to you</span><strong>{fmt(totalOutstanding)}</strong></div>
+          <p className="rv-intro">
+            Every unpaid invoice dated {asOfLabel}, however old.
             {Number(extras?.store_credit_owed || 0) > 0 && <> You also owe {extras?.store_credit_customers} customer{extras?.store_credit_customers === 1 ? '' : 's'} {fmt(Number(extras?.store_credit_owed))} in store credit.</>}
           </p>
           <AgingStrip aging={debtAging} />
@@ -1086,16 +1117,21 @@ function ReportView({ tab }: { tab: Tab }) {
             searchKeys={[d => d.name]}
             searchPlaceholder="Search customers…"
             emptyMessage="Nobody owes you anything right now."
+            mobileRow={d => (
+              <>
+                <span className="dt-m-main"><strong>{d.name}</strong><small>{d.count} invoice{d.count === 1 ? '' : 's'}{lateOf(d.aging) > 0 ? ` · ${fmt(lateOf(d.aging))} late` : ' · not due yet'}</small></span>
+                <span className="dt-m-side"><strong className="tabular text-danger">{fmt(d.balance)}</strong>
+                  <button type="button" className="btn-secondary btn-sm" onClick={() => remindDebtor(d)}><MessageCircle size={14} aria-hidden="true" /> Remind</button></span>
+              </>
+            )}
           />
         </div>
       )}
 
       {tab === 'creditors' && (
         <div className="card">
-          <h3 style={{ marginBottom: '0.35rem' }}>You owe suppliers: {fmt(totalOwed)}</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
-            Every unpaid bill dated {asOfLabel}, however old.
-          </p>
+          <div className="rv-total"><span>You owe suppliers</span><strong>{fmt(totalOwed)}</strong></div>
+          <p className="rv-intro">Every unpaid bill dated {asOfLabel}, however old.</p>
           <AgingStrip aging={billAging} />
           <DataTable
             columns={creditorCols}
@@ -1104,16 +1140,20 @@ function ReportView({ tab }: { tab: Tab }) {
             searchKeys={[c => c.name]}
             searchPlaceholder="Search suppliers…"
             emptyMessage="You don't owe any supplier right now."
+            mobileRow={c => <MRow title={c.name} sub={`${c.count} bill${c.count === 1 ? '' : 's'}`} value={fmt(c.balance)} note={lateOf(c.aging) > 0 ? `${fmt(lateOf(c.aging))} late` : 'not due yet'} tone={lateOf(c.aging) > 0 ? 'bad' : undefined} />}
           />
         </div>
       )}
 
       {tab === 'products' && (
+        <>
+          {productProfit.length > 0 && <Figures items={[
+            { label: 'Sold', value: fmt(productRevenue), sub: `${productProfit.length} product${productProfit.length !== 1 ? 's' : ''}` },
+            { label: 'Gross profit', value: fmt(productProfitTotal), sub: productRevenue > 0 ? `${((productProfitTotal / productRevenue) * 100).toFixed(1)}% of sales` : undefined, tone: productProfitTotal < 0 ? 'bad' : undefined },
+            { label: 'Best earner', value: bestProduct.product_name, sub: `${fmt(Number(bestProduct.profit))} profit` },
+          ]} />}
         <div className="card">
-          <h3 style={{ marginBottom: '0.35rem' }}>Product Profitability{rangeLabel}</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
-            Margin per product, costed from the FIFO batches each sale actually consumed.
-          </p>
+          <p className="rv-intro">Profit is the selling price less what those exact goods cost you.</p>
           <DataTable
             columns={productCols}
             rows={productProfit}
@@ -1124,24 +1164,20 @@ function ReportView({ tab }: { tab: Tab }) {
             searchKeys={[r => r.product_name]}
             searchPlaceholder="Search products…"
             emptyMessage="No sales in this period yet."
+            mobileRow={r => <MRow title={r.product_name} sub={`${Number(r.qty_sold).toLocaleString()} sold for ${fmt(Number(r.total_revenue))}`} value={fmt(Number(r.profit))} note={`${Number(r.margin_pct).toFixed(1)}% margin`} tone={Number(r.profit) < 0 ? 'bad' : undefined} />}
           />
-          {productProfit.length > 0 && (
-            <p style={{ marginTop: '0.9rem', fontSize: '0.9rem', color: '#475569' }}>
-              Across {productProfit.length} product{productProfit.length !== 1 ? 's' : ''}:{' '}
-              <strong>{fmt(productRevenue)}</strong> revenue,{' '}
-              <strong style={{ color: productProfitTotal >= 0 ? '#16a34a' : '#dc2626' }}>{fmt(productProfitTotal)}</strong> gross profit
-              {productRevenue > 0 && <> ({((productProfitTotal / productRevenue) * 100).toFixed(1)}% blended margin)</>}.
-            </p>
-          )}
         </div>
+        </>
       )}
 
       {tab === 'returns' && (
+        <>
+          {returnsData.length > 0 && <Figures items={[
+            { label: 'Returned', value: fmt(returnedValue), sub: `${returnsData.length} product${returnsData.length !== 1 ? 's' : ''}` },
+            { label: 'Thrown away', value: fmt(returnedLoss), sub: 'Came back damaged or expired', tone: returnedLoss > 0 ? 'bad' : undefined },
+          ]} />}
         <div className="card">
-          <h3 style={{ marginBottom: '0.35rem' }}>Returns{rangeLabel}</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
-            Counted by the day the return happened, not the day of the original sale.
-          </p>
+          <p className="rv-intro">Counted on the day the goods came back, not the day they were sold.</p>
           <DataTable
             columns={returnCols}
             rows={returnsData}
@@ -1152,22 +1188,20 @@ function ReportView({ tab }: { tab: Tab }) {
             searchKeys={[r => r.product_name]}
             searchPlaceholder="Search products…"
             emptyMessage="No returns in this period."
+            mobileRow={r => <MRow title={r.product_name} sub={`${Number(r.qty_returned).toLocaleString()} returned, ${Number(r.resellable_qty).toLocaleString()} back on the shelf`} value={fmt(Number(r.value_returned))} note={Number(r.loss_value) > 0 ? `${fmt(Number(r.loss_value))} lost` : undefined} tone="bad" />}
           />
-          {returnsData.length > 0 && (
-            <p style={{ marginTop: '0.9rem', fontSize: '0.9rem', color: '#475569' }}>
-              {fmt(returnedValue)} returned across {returnsData.length} product{returnsData.length !== 1 ? 's' : ''}
-              {returnedLoss > 0 && <>, of which <strong style={{ color: '#dc2626' }}>{fmt(returnedLoss)}</strong> was written off as damaged or expired</>}.
-            </p>
-          )}
         </div>
+        </>
       )}
 
       {tab === 'discounts' && (
+        <>
+          {discountsData.length > 0 && <Figures items={[
+            { label: 'Given away', value: fmt(discountedValue), sub: totalSales > 0 ? `${((discountedValue / totalSales) * 100).toFixed(1)}% of sales` : undefined },
+            { label: 'Reasons used', value: String(discountsData.length) },
+          ]} />}
         <div className="card">
-          <h3 style={{ marginBottom: '0.35rem' }}>Discounts{rangeLabel}</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
-            Grouped by the reason given at the till or on the sale — order-level discounts aren't broken out here yet.
-          </p>
+          <p className="rv-intro">Grouped by the reason given when the item was discounted. A discount taken off a whole sale isn't listed here.</p>
           <DataTable
             columns={discountCols}
             rows={discountsData}
@@ -1178,21 +1212,21 @@ function ReportView({ tab }: { tab: Tab }) {
             searchKeys={[r => r.reason]}
             searchPlaceholder="Search reasons…"
             emptyMessage="No discounts given in this period."
+            mobileRow={r => <MRow title={r.reason} sub={`${Number(r.line_count).toLocaleString()} time${Number(r.line_count) === 1 ? '' : 's'}, ${Number(r.qty).toLocaleString()} items`} value={fmt(Number(r.discount_value))} />}
           />
-          {discountsData.length > 0 && (
-            <p style={{ marginTop: '0.9rem', fontSize: '0.9rem', color: '#475569' }}>
-              <strong style={{ color: '#dc2626' }}>{fmt(discountedValue)}</strong> given away across {discountsData.length} reason{discountsData.length !== 1 ? 's' : ''}.
-            </p>
-          )}
         </div>
+        </>
       )}
 
       {tab === 'vat' && (
+        <>
+          {vatRows.length > 0 && <Figures items={[
+            { label: 'Charged to customers', value: fmt(vatRows.reduce((t, r) => t + r.sales, 0)) },
+            { label: 'Paid by you', value: fmt(vatRows.reduce((t, r) => t + r.purchases + r.expenses, 0)), sub: 'To suppliers and on expenses' },
+            vatDueTotal >= 0 ? { label: 'VAT to pay', value: fmt(vatDueTotal), sub: 'To the tax office' } : { label: 'VAT to claim back', value: fmt(-vatDueTotal), tone: 'good' as const },
+          ]} />}
         <div className="card">
-          <h3 style={{ marginBottom: '0.35rem' }}>VAT{rangeLabel}</h3>
-          <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
-            VAT you charged customers, less the VAT you paid suppliers and on expenses, month by month. Add a supplier's VAT on the purchase, and an expense's VAT when you log it, so it counts here.
-          </p>
+          <p className="rv-intro">Add a supplier's VAT on the purchase, and an expense's VAT when you log it, so it is counted here.</p>
           <DataTable
             columns={vatCols}
             rows={vatRows}
@@ -1200,15 +1234,10 @@ function ReportView({ tab }: { tab: Tab }) {
             searchKeys={[r => monthName(r.month)]}
             searchPlaceholder="Search months…"
             emptyMessage="No VAT in this period."
+            mobileRow={r => <MRow title={monthName(r.month)} sub={`${fmt(r.sales)} charged, ${fmt(r.purchases + r.expenses)} paid`} value={fmt(Math.abs(r.due))} note={r.due < 0 ? 'to claim back' : 'to pay'} />}
           />
-          {vatRows.length > 0 && (
-            <p style={{ marginTop: '0.9rem', fontSize: '0.9rem', color: '#475569' }}>
-              {vatDueTotal >= 0
-                ? <>VAT to pay for this period: <strong>{fmt(vatDueTotal)}</strong>.</>
-                : <>You paid <strong style={{ color: '#16a34a' }}>{fmt(-vatDueTotal)}</strong> more VAT than you charged in this period.</>}
-            </p>
-          )}
         </div>
+        </>
       )}
     </div>
   );
@@ -1230,8 +1259,9 @@ function AgingStrip({ aging }: { aging: Record<AgingKey, number> }) {
   );
 }
 
-// Accountant pack periods.
+// Named periods, shared by every dated report and the accountant pack.
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const TODAY = { id: 'today', label: 'Today', range: (): [string, string] => { const n = iso(new Date()); return [n, n]; } };
 const PRESETS: { id: string; label: string; range: () => [string, string] }[] = [
   { id: 'this-month', label: 'This month', range: () => { const n = new Date(); return [iso(new Date(n.getFullYear(), n.getMonth(), 1)), iso(n)]; } },
   { id: 'last-month', label: 'Last month', range: () => { const n = new Date(); return [iso(new Date(n.getFullYear(), n.getMonth() - 1, 1)), iso(new Date(n.getFullYear(), n.getMonth(), 0))]; } },
@@ -1258,5 +1288,46 @@ function PaidBy({ parts, loading }: { parts?: MethodPart[]; loading: boolean }) 
     <span className="pm-chips" title={parts.length > 1 ? parts.map(p => `${p.name}: ₦${p.amount.toLocaleString('en-NG')}`).join(', ') : undefined}>
       {parts.map(p => <span key={p.name} className="pm-chip">{p.name}</span>)}
     </span>
+  );
+}
+
+// The two or three numbers that answer the report's question.
+function Figures({ items }: { items: { label: string; value: string; sub?: string; tone?: 'good' | 'bad' }[] }) {
+  return (
+    <div className="stat-cards">
+      {items.map(i => (
+        <div key={i.label} className="stat-card">
+          <div className="stat-label">{i.label}</div>
+          <div className={`stat-value${i.tone === 'bad' ? ' text-danger' : i.tone === 'good' ? ' text-success' : ''}`}>{i.value}</div>
+          {i.sub && <div className="stat-sub">{i.sub}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// A list of amounts with a bar for each one's share, biggest first.
+function ShareBars({ rows, total }: { rows: { name: string; value: number }[]; total: number }) {
+  const top = Math.max(...rows.map(r => r.value), 1);
+  return (
+    <ul className="sh-bars">
+      {rows.map(r => (
+        <li key={r.name}>
+          <span className="sh-name">{r.name}</span>
+          <span className="sh-val"><strong>{fmt(r.value)}</strong><small>{total > 0 ? Math.round((r.value / total) * 100) : 0}%</small></span>
+          <span className="sh-track" aria-hidden="true"><i style={{ width: `${Math.max(0, (r.value / top) * 100)}%` }} /></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// One row of a report table on a phone.
+function MRow({ title, sub, value, note, tone }: { title: string; sub?: string; value: string; note?: string; tone?: 'bad' }) {
+  return (
+    <>
+      <span className="dt-m-main"><strong>{title}</strong>{sub && <small>{sub}</small>}</span>
+      <span className="dt-m-side"><strong className="tabular">{value}</strong>{note && <small className={tone === 'bad' ? 'text-danger' : undefined}>{note}</small>}</span>
+    </>
   );
 }

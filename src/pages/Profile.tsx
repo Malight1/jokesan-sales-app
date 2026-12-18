@@ -8,11 +8,11 @@ import ApprovalPinCard from '../components/ApprovalPinCard';
 import { useHelpState, writeHelp } from '../lib/helpState';
 
 const ROLE_LABEL: Record<string, string> = {
-  admin: 'Admin — full access',
-  sales: 'Sales — the counter',
-  inventory: 'Inventory — stock & production',
-  accounts: 'Accounts — finance & reports',
-  cashier: 'Cashier — till only',
+  admin: 'Admin: everything',
+  sales: 'Sales: orders and customers',
+  inventory: 'Inventory: stock and production',
+  accounts: 'Accounts: money and reports',
+  cashier: 'Cashier: the till only',
 };
 
 // Name and password used to live only on /settings, which is admin-only —
@@ -79,7 +79,7 @@ export default function Profile() {
 
             <div className="form-group">
               <label>Email</label>
-              <input value={profile?.email ?? '—'} disabled />
+              <input value={profile?.email ?? ''} disabled />
               <small style={{ color: '#94a3b8', fontSize: '0.78rem' }}>
                 Your email is how you sign in and can't be changed here.
               </small>
@@ -87,14 +87,14 @@ export default function Profile() {
 
             <div className="form-group">
               <label>Company</label>
-              <input value={tenant?.name ?? '—'} disabled />
+              <input value={tenant?.name ?? ''} disabled />
             </div>
 
             <div className="form-group">
               <label>Role</label>
-              <input value={profile ? (ROLE_LABEL[profile.role] ?? profile.role) : '—'} disabled />
+              <input value={profile ? (ROLE_LABEL[profile.role] ?? profile.role) : ''} disabled />
               <small style={{ color: '#94a3b8', fontSize: '0.78rem' }}>
-                Only an admin can change a role — including their own.
+                Only an admin can change a role.
               </small>
             </div>
 

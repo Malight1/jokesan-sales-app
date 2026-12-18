@@ -21,19 +21,6 @@
 
 // Settings tabs: let the row scroll sideways instead of wrapping into a
 // tall stack on narrow screens.
-.settings-tabs {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1.25rem;
-  border-bottom: 1px solid $gray-200;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  &::-webkit-scrollbar { display: none; }
-
-  button { flex-shrink: 0; white-space: nowrap; }
-}
-
 .lookup-card {
   display: flex;
   flex-direction: column;
@@ -216,24 +203,6 @@
   line-height: 1.5;
 }
 
-.settings-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0.6rem 0.9rem;
-  margin-bottom: -1px;
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  font: 500 0.875rem/1.2 $font-family;
-  color: $gray-500;
-  cursor: pointer;
-  transition: $transition-fast;
-  &:hover { color: $gray-800; }
-  &:focus-visible { outline: none; box-shadow: $ring; border-radius: $radius-sm; }
-  &.is-active { color: $primary; font-weight: 700; border-bottom-color: $primary; }
-}
-
 .lookup-card .lookup-add .lookup-add-wide { width: auto; padding: 0 0.9rem; }
 
 .type-list-rows { display: grid; gap: 0.5rem; }
@@ -353,3 +322,92 @@
 .plan-card-wanted { position: relative; border: 2px solid #2563eb !important; animation: plan-card-glow 1.2s ease-out 0.4s 2; }
 .plan-card-opens { align-self: flex-start; margin-bottom: 0.5rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 0.72rem; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .plan-card-wanted { animation: none; } }
+
+// ---- Layout: sections down the side, one section at a time beside them ----
+.set-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 2rem; align-items: start; }
+.set-nav {
+  position: sticky; top: 5rem; display: grid; gap: 1.1rem;
+  p { margin: 0 0 0.3rem; padding: 0 0.7rem; font-size: $font-size-xs; font-weight: 600; color: $gray-500; }
+  button {
+    display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 38px; padding: 0 0.7rem;
+    border: none; border-radius: $radius; background: none; color: $gray-700;
+    font: inherit; font-size: $font-size-sm; font-weight: 500; text-align: left; cursor: pointer;
+    svg { flex: none; color: $gray-500; }
+    @media (hover: hover) { &:hover { background: $gray-100; } }
+    &:focus-visible { outline: none; box-shadow: $ring; }
+    &.is-active { background: $primary-light; color: $primary-darker; font-weight: 600; svg { color: $primary; } }
+  }
+}
+.set-pick { display: none; }
+.set-body { min-width: 0; }
+@media (max-width: 1024px) {
+  .set-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .set-nav { display: none; }
+  .set-pick { display: block; max-width: 420px; }
+}
+
+.set-form { display: grid; gap: 1rem; max-width: 760px; }
+.set-card {
+  h3 { margin: 0 0 1rem; font-size: 1.05rem; }
+  h3:has(+ .set-hint) { margin-bottom: 0.25rem; }
+  > :last-child { margin-bottom: 0; }
+}
+.set-body > div > .set-card, .set-body > div > .card { margin-bottom: 1rem; }
+.set-hint { margin: 0 0 1.1rem; color: $gray-500; font-size: $font-size-sm; line-height: 1.55; max-width: 68ch; }
+.set-sub { margin: 0 0 0.75rem; font-size: 1.05rem; }
+.set-narrow { max-width: 260px; }
+.set-aside { margin: 0; color: $gray-500; font-size: $font-size-sm; a { font-weight: 600; color: $primary; } }
+.set-save { display: flex; }
+@media (max-width: 640px) { .set-save .btn-primary { width: 100%; justify-content: center; min-height: 48px; } .set-narrow { max-width: none; } }
+
+.set-logo {
+  display: grid; grid-template-columns: 64px auto 1fr; align-items: center; gap: 0.25rem 1rem; margin-bottom: 1.25rem;
+  .form-hint { margin: 0; }
+}
+.set-logo-box {
+  width: 64px; height: 64px; display: grid; place-items: center; overflow: hidden;
+  border: 1px solid $gray-200; border-radius: 12px; background: $gray-50; color: $gray-500; font-size: $font-size-xs;
+  img { width: 100%; height: 100%; object-fit: contain; }
+}
+.set-upload { position: relative; cursor: pointer; &:focus-within { box-shadow: $ring; }
+  .sr-only { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; } }
+@media (max-width: 640px) { .set-logo { grid-template-columns: 64px auto; justify-content: start; .form-hint { grid-column: 1 / -1; } } }
+
+.set-toggle {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;
+  margin-bottom: 1.1rem; min-height: 44px; cursor: pointer;
+  > span { display: flex; flex-direction: column; gap: 0.15rem; }
+  strong { font-size: $font-size-sm; font-weight: 600; color: $gray-800; }
+  small { color: $gray-500; font-size: $font-size-sm; font-weight: 400; line-height: 1.5; max-width: 60ch; }
+  input { position: absolute; right: 0; width: 44px; height: 26px; margin: 0; opacity: 0; cursor: pointer; }
+  i {
+    position: relative; flex: none; width: 44px; height: 26px; border-radius: 13px; background: $gray-300; transition: background-color 0.15s $ease;
+    &::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: $white; box-shadow: $shadow-xs; transition: transform 0.15s $ease; }
+  }
+  input:checked + i { background: $primary; &::after { transform: translateX(18px); } }
+  input:focus-visible + i { box-shadow: $ring; }
+  @media (prefers-reduced-motion: reduce) { i, i::after { transition: none; } }
+}
+
+.ei-score {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; margin-bottom: 1rem;
+  strong { font-size: 2rem; line-height: 1; letter-spacing: -0.02em; color: $gray-900; font-variant-numeric: tabular-nums; }
+  span { color: $gray-500; }
+  div { flex-basis: 100%; height: 8px; margin-top: 0.35rem; border-radius: 4px; background: $gray-100; overflow: hidden; }
+  i { display: block; height: 100%; border-radius: 4px; background: $primary; }
+}
+.ei-list {
+  list-style: none; margin: 0; padding: 0;
+  li {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; min-height: 52px;
+    border-top: 1px solid $gray-100; font-size: $font-size-sm;
+    > svg { color: $danger; } &.is-ok > svg { color: #15803d; }
+    span { display: flex; flex-direction: column; color: $gray-800; }
+    small { color: $gray-500; font-size: $font-size-xs; }
+    a { font-weight: 600; color: $primary; text-align: right; }
+  }
+}
+
+@media (max-width: 768px) {
+  .lookup-card .lookup-list .lookup-row .lookup-row-actions .lookup-action { width: 40px; height: 40px; }
+}

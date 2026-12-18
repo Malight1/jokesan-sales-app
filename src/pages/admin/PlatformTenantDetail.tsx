@@ -15,7 +15,7 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import PlatformGate from '../../components/PlatformGate';
 import DataTable, { Column, RowAction } from '../../components/DataTable';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString();
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString();
 const fmtDate = (d: string | null) => d ? new Date(d).toLocaleDateString('en-GB') : '—';
 
 function formatMeta(meta: Record<string, any> | null): string {

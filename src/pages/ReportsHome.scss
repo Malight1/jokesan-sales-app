@@ -58,6 +58,16 @@
   .form-group { margin-bottom: 0; }
   input, select { min-width: 150px; }
 }
+.rv-dates { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+// Phones: one swipeable row of periods instead of three wrapped ones.
+@media (max-width: 640px) {
+  .rv-filters .rv-presets {
+    flex-wrap: nowrap; width: calc(100% + 2rem); margin: 0 -1rem; padding: 2px 1rem; overflow-x: auto; scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
+    button { flex: none; min-height: 44px; }
+  }
+  .rv-dates { display: grid; grid-template-columns: 1fr 1fr; width: 100%; input { min-width: 0; width: 100%; } }
+}
 .rv-presets {
   display: flex; flex-wrap: wrap; gap: 0.4rem;
   button {

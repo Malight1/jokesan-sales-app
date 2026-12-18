@@ -7,6 +7,13 @@ import { Loading } from '../components/DataStates';
 import MiniMarkdown from '../lib/miniMarkdown';
 import './Assistant.scss';
 
+const IDEAS = [
+  "What's low on stock?",
+  'How is my profit this month compared to last month?',
+  'Who owes me the most?',
+  'What should I reorder?',
+];
+
 interface ChatMessage { role: 'user' | 'assistant'; text: string; }
 
 // The model never touches the database — every fact it states comes from
@@ -23,10 +30,11 @@ export default function Assistant() {
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, asking]);
 
-  const ask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = input.trim();
-    if (!q || asking) return;
+  const outOfQuestions = (quota?.remaining ?? 1) <= 0;
+
+  const ask = async (question: string) => {
+    const q = question.trim();
+    if (!q || asking || outOfQuestions) return;
     setMessages(m => [...m, { role: 'user', text: q }]);
     setInput('');
     setAsking(true);
@@ -56,8 +64,6 @@ export default function Assistant() {
     );
   }
 
-  const outOfQuestions = (quota?.remaining ?? 1) <= 0;
-
   return (
     <div>
       <div className="page-header">
@@ -67,18 +73,17 @@ export default function Assistant() {
         </div>
       </div>
 
-      {/* A self-contained, height-capped card rather than sizing off the
-          viewport: this page is rendered inside Layout's normal document
-          flow (.page-content just flows, it doesn't fix a viewport height),
-          and other things can render above it (e.g. the read-only trial
-          banner) — a height guessed from 100vh would push the input below
-          the fold with no way to reach it whenever that guess is wrong. */}
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', height: 'min(600px, 70vh)', padding: '1rem' }}>
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '0.25rem 0.25rem 0.75rem' }}>
+      {/* Height-capped card, not sized off the viewport: other things (the
+          read-only banner) can render above it and push the box out of reach. */}
+      <div className="card ask-card">
+        <div className="ask-scroll">
           {messages.length === 0 && (
-            <div style={{ color: '#64748b', fontSize: '0.85rem' }}>
-              Try asking things like "What's low on stock?", "How's my profit this month compared to last?",
-              "What discounts have I given this month?" or "What should I reorder?"
+            <div className="ask-start">
+              <h2>What do you want to know?</h2>
+              <p>Answers come from your own sales, stock and money records.</p>
+              <div className="ask-ideas">
+                {IDEAS.map(q => <button key={q} type="button" onClick={() => ask(q)} disabled={asking || outOfQuestions}>{q}</button>)}
+              </div>
             </div>
           )}
           {/* Answers come back as Markdown (bold, lists, tables); rendering
@@ -88,19 +93,16 @@ export default function Assistant() {
           ) : (
             <MiniMarkdown key={i} text={m.text} className="ask-msg is-answer" />
           ))}
-          {asking && (
-            <div style={{ alignSelf: 'flex-start', color: '#94a3b8', fontSize: '0.85rem', padding: '0.6rem 0.9rem' }}>
-              Thinking…
-            </div>
-          )}
+          {asking && <div className="ask-wait" role="status">Looking through your records…</div>}
           <div ref={bottomRef} />
         </div>
 
-        <form onSubmit={ask} style={{ display: 'flex', gap: '0.5rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0', flexShrink: 0 }}>
-          <div className="dt-search" style={{ flex: 1, minWidth: 0 }}>
+        <form onSubmit={e => { e.preventDefault(); ask(input); }} className="ask-form">
+          <div className="dt-search">
             <input
               value={input}
               onChange={e => setInput(e.target.value)}
+              aria-label="Your question"
               placeholder={outOfQuestions ? 'No questions left this month' : 'Ask about your sales, stock or profit…'}
               disabled={asking || outOfQuestions}
               autoFocus

@@ -16,7 +16,7 @@ import { printBarcodeLabels } from '../lib/barcodeLabels';
 import { addDays, labelMonth, longDate } from '../lib/batches';
 import { prettyDate } from '../lib/invoice';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().split('T')[0];
 
 interface Consumption { material_id: string; qty: number; }
@@ -52,7 +52,7 @@ export default function Production() {
   });
   const [form, setForm] = useState(blank);
 
-  const productName = (id: string) => goods?.find(g => g.id === id)?.name ?? '—';
+  const productName = (id: string) => goods?.find(g => g.id === id)?.name ?? '';
   const product = goods?.find(g => g.id === form.finishedGoodId);
   const suggestedExpiry = (fgId: string, made: string) => {
     const days = goods?.find(g => g.id === fgId)?.shelf_life_days;
@@ -75,7 +75,7 @@ export default function Production() {
         toast.info(`Loaded ${cons.length} materials from the recipe.`);
       } else {
         setForm(f => ({ ...f, consumptions: [{ material_id: '', qty: 0 }] }));
-        toast.info('No saved recipe for this product — add materials manually.');
+        toast.info('No saved recipe for this product. Add the materials yourself.');
       }
     } catch (e: any) {
       toast.error(e.message ?? 'Could not load recipe.');
@@ -131,7 +131,7 @@ export default function Production() {
       expiryDate: form.expiryDate || null,
     });
     if (res) {
-      toast.success('Production recorded — materials consumed, finished goods added.');
+      toast.success('Production saved. Materials taken off, finished goods added.');
       setShowModal(false);
       resetForm();
       refetch();
@@ -145,7 +145,7 @@ export default function Production() {
     if (!voidFor) return;
     const res = await voidMut.mutate(voidFor.id);
     if (res !== null) {
-      toast.success('Production voided — materials returned to stock.');
+      toast.success('Production voided. Materials are back in stock.');
       setVoidFor(null);
       refetch();
     } else {
@@ -157,18 +157,20 @@ export default function Production() {
   const columns: Column<ProductionRun>[] = [
     { key: 'production_date', header: 'Date', value: p => p.production_date, render: (r: any) => <span className="nowrap">{prettyDate(r.production_date)}</span> },
     { key: 'product', header: 'Product', value: p => productName(p.finished_good_id),
-      render: p => <strong style={p.voided ? { textDecoration: 'line-through', color: '#94a3b8' } : undefined}>{productName(p.finished_good_id)}{p.voided ? ' (voided)' : ''}</strong> },
-    { key: 'batch_no', header: 'Batch', value: p => p.batch_no ?? '', render: p => p.batch_no ?? <span style={{ color: '#94a3b8' }}>—</span> },
-    { key: 'expiry_date', header: 'Expires', value: p => p.expiry_date ?? '', render: p => p.expiry_date ? longDate(p.expiry_date) : <span style={{ color: '#94a3b8' }}>—</span> },
-    { key: 'qty_produced', header: 'Qty Produced', align: 'right', value: p => p.qty_produced, render: p => p.qty_produced.toLocaleString() },
-    { key: 'material_cost', header: 'Material Cost', align: 'right', value: p => p.material_cost, render: p => fmt(p.material_cost) },
-    { key: 'expenses', header: 'Expenses', align: 'right', value: p => p.expenses, render: p => fmt(p.expenses) },
-    { key: 'unit_cost', header: 'Unit Cost', align: 'right', value: p => p.unit_cost, render: p => <strong>{fmt(p.unit_cost)}</strong> },
-    { key: 'total_cost', header: 'Total Cost', align: 'right', value: p => p.total_cost, render: p => fmt(p.total_cost) },
+      render: p => (
+        <span className="item-cell">
+          <strong className={p.voided ? 'is-struck' : undefined}>{productName(p.finished_good_id)}</strong>
+          <small>{p.voided ? 'Voided' : p.batch_no ? `Batch ${p.batch_no}` : 'No batch number'}</small>
+        </span>
+      ) },
+    { key: 'qty_produced', header: 'Made', align: 'right', value: p => p.qty_produced, render: p => p.qty_produced.toLocaleString() },
+    { key: 'expiry_date', header: 'Expires', value: p => p.expiry_date ?? '', render: p => p.expiry_date ? <span className="nowrap">{longDate(p.expiry_date)}</span> : <span className="text-muted">No expiry</span> },
+    { key: 'unit_cost', header: 'Cost each', align: 'right', value: p => p.unit_cost, render: p => <strong>{fmt(p.unit_cost)}</strong> },
+    { key: 'total_cost', header: 'Total cost', align: 'right', value: p => p.total_cost, render: p => fmt(p.total_cost) },
   ];
 
   const rowActions: RowAction<ProductionRun>[] = [
-    { icon: <Eye size={15} />, label: 'View consumption', onClick: p => setViewId(p.id) },
+    { icon: <Eye size={15} />, label: 'See materials used', onClick: p => setViewId(p.id) },
     { icon: <Printer size={15} />, label: 'Print batch labels', onClick: p => offerLabels(p.id, p.finished_good_id, p.qty_produced), show: p => !p.voided },
     { icon: <Ban size={15} />, label: 'Void production', onClick: setVoidFor, show: p => !p.voided && isAdmin, variant: 'danger' },
   ];
@@ -178,9 +180,9 @@ export default function Production() {
       <div className="page-header">
         <div className="page-title">
           <h1>Production</h1>
-          <p>{rows ? `${rows.length} production runs` : ' '}</p>
+          <p>{rows ? `${rows.filter(p => !p.voided).length} run${rows.filter(p => !p.voided).length === 1 ? '' : 's'} · ${fmt(rows.filter(p => !p.voided).reduce((t, p) => t + p.total_cost, 0))} spent making goods` : ' '}</p>
         </div>
-        <button className="btn-primary" onClick={() => { resetForm(); setShowModal(true); }}><Plus size={16} /> New Production Run</button>
+        <button className="btn-primary" onClick={() => { resetForm(); setShowModal(true); }}><Plus size={16} /> New production run</button>
       </div>
 
       <DataTable
@@ -195,13 +197,24 @@ export default function Production() {
         exportName="production-runs"
         exportTitle="Production Runs"
         rowActions={rowActions}
+        onRowClick={p => setViewId(p.id)}
+        rowLabel={p => `See what went into ${productName(p.finished_good_id)}`}
+        mobileRow={p => (
+          <>
+            <span className="dt-m-main">
+              <strong className={p.voided ? 'is-struck' : undefined}>{productName(p.finished_good_id)}</strong>
+              <small>{p.voided ? 'Voided · ' : ''}{p.qty_produced.toLocaleString()} made · {prettyDate(p.production_date)}</small>
+            </span>
+            <span className="dt-m-side"><strong className="tabular">{fmt(p.unit_cost)}</strong><small>each</small></span>
+          </>
+        )}
         emptyMessage="No production runs yet. Record one to turn materials into finished goods."
       />
 
       {showModal && (
         <Modal onClose={() => setShowModal(false)}>
             <div className="modal-header">
-              <h2>New Production Run</h2>
+              <h2>New production run</h2>
               <button className="close-btn" onClick={() => setShowModal(false)} aria-label="Close"><X size={18} /></button>
             </div>
             <form onSubmit={handleSubmit}>
@@ -215,18 +228,18 @@ export default function Production() {
                   <div className="form-group">
                     <label>Product</label>
                     <select value={form.finishedGoodId} onChange={e => onSelectProduct(e.target.value)}>
-                      <option value="">— select —</option>
+                      <option value="">Choose one</option>
                       {goods?.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                     </select>
                   </div>
                 </div>
                 <div className="grid-2">
                   <div className="form-group">
-                    <label>Qty to Produce</label>
+                    <label>Quantity made</label>
                     <NumberInput value={form.qty} onChange={v => setForm(f => ({ ...f, qty: v }))} />
                   </div>
                   <div className="form-group">
-                    <label>Additional Expenses (₦)</label>
+                    <label>Extra costs (₦)</label>
                     <NumberInput value={form.expenses} onChange={v => setForm(f => ({ ...f, expenses: v }))} />
                     <small style={{ display: 'block', marginTop: 4, color: '#64748b', fontSize: '0.75rem', lineHeight: 1.45 }}>
                       Gas, labour and other costs for this batch. They become part of the product's cost and reach your profit when it sells, so don't also log them on the Expenses page.
@@ -254,7 +267,7 @@ export default function Production() {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '0.5rem 0' }}>
-                  <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569' }}>Material Consumption</p>
+                  <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#475569' }}>Materials used</p>
                   {form.finishedGoodId && (
                     <button type="button" className="btn-ghost btn-sm" disabled={loadingBom} onClick={() => autofillFromBom(form.finishedGoodId, form.qty)}>
                       <Wand2 size={13} /> {loadingBom ? 'Loading…' : 'Reload from recipe'}
@@ -273,12 +286,12 @@ export default function Production() {
                     <div className="form-group">
                       <label>Material</label>
                       <select value={c.material_id} onChange={e => updateConsumption(idx, 'material_id', e.target.value)}>
-                        <option value="">— select —</option>
+                        <option value="">Choose one</option>
                         {materials?.map(m => <option key={m.id} value={m.id}>{m.name}{m.unit ? ` (${m.unit})` : ''}</option>)}
                       </select>
                     </div>
                     <div className="form-group">
-                      <label>Qty Used</label>
+                      <label>Quantity used</label>
                       <NumberInput value={c.qty} onChange={v => updateConsumption(idx, 'qty', v)} />
                     </div>
                     <button type="button" onClick={() => removeConsumption(idx)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', padding: '0.5rem', marginBottom: '1rem' }} title="Remove material" aria-label="Remove this material"><X size={14} /></button>
@@ -287,13 +300,13 @@ export default function Production() {
                 <button type="button" className="btn-ghost btn-sm" onClick={addConsumption} style={{ marginBottom: '1rem' }}><Plus size={14} /> Add material</button>
 
                 <div className="alert alert-info" style={{ fontSize: '0.8rem' }}>
-                  Unit cost is calculated automatically from the actual FIFO cost of the materials consumed, plus expenses ÷ quantity. Selling price auto-sets from your markup.
+                  Cost per unit is worked out for you: what the materials cost, plus the extra costs, divided by the quantity made.
                 </div>
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
                 <button type="submit" className="btn-primary" disabled={recordMut.pending || !canSubmit}>
-                  {recordMut.pending ? 'Processing…' : 'Save Production'}
+                  {recordMut.pending ? 'Processing…' : 'Save production'}
                 </button>
               </div>
             </form>
@@ -305,7 +318,7 @@ export default function Production() {
           id={viewId}
           onClose={() => setViewId(null)}
           productName={productName}
-          materialName={(id: string) => materials?.find(m => m.id === id)?.name ?? '—'}
+          materialName={(id: string) => materials?.find(m => m.id === id)?.name ?? ''}
         />
       )}
 
@@ -367,7 +380,7 @@ function BatchLabelsModal({ product, batch, qty, onClose }: {
       <div className="modal-body">
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', fontSize: '0.85rem', marginBottom: '1rem' }}>
           <div><span style={{ color: '#94a3b8' }}>Product</span><br /><strong>{product.name}</strong></div>
-          <div><span style={{ color: '#94a3b8' }}>Batch</span><br /><strong>{batch?.batch_no ?? '—'}</strong></div>
+          <div><span style={{ color: '#94a3b8' }}>Batch</span><br /><strong>{batch?.batch_no ?? ''}</strong></div>
           <div><span style={{ color: '#94a3b8' }}>MFD</span><br /><strong>{labelMonth(batch?.mfg_date) || '—'}</strong></div>
           <div><span style={{ color: '#94a3b8' }}>EXP</span><br /><strong>{labelMonth(batch?.expiry_date) || 'Not set'}</strong></div>
         </div>
@@ -414,7 +427,7 @@ function ProductionDetail({ id, onClose, productName, materialName }: {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.85rem' }}>
                 <div><span style={{ color: '#94a3b8' }}>Date</span><br /><strong>{data.production_date}</strong></div>
                 <div><span style={{ color: '#94a3b8' }}>Product</span><br /><strong>{productName(data.finished_good_id)}</strong></div>
-                <div><span style={{ color: '#94a3b8' }}>Batch</span><br /><strong>{data.batch_no ?? '—'}</strong></div>
+                <div><span style={{ color: '#94a3b8' }}>Batch</span><br /><strong>{data.batch_no ?? ''}</strong></div>
                 <div><span style={{ color: '#94a3b8' }}>Expires</span><br /><strong>{data.expiry_date ? longDate(data.expiry_date) : '—'}</strong></div>
                 <div><span style={{ color: '#94a3b8' }}>Qty Produced</span><br /><strong>{Number(data.qty_produced).toLocaleString()}</strong></div>
                 <div><span style={{ color: '#94a3b8' }}>Unit Cost</span><br /><strong>{fmt(data.unit_cost)}</strong></div>

@@ -628,7 +628,6 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea { font-size: 16px; }
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select { min-height: 44px; }
   .dt-actions-trigger { min-width: 44px; min-height: 44px; }
-  .settings-tabs [role='tab'] { min-height: 44px; }
   .rv-back, .ca-back { min-height: 44px; }
 }
 
@@ -755,6 +754,15 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
   }
 }
 // Badges inside a stacked cell keep their own width.
+// Product / material name cell: the name, then barcode and unit, muted.
+.item-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  strong { color: $gray-900; font-weight: 600; }
+  small { color: $gray-500; font-size: $font-size-xs; font-variant-numeric: tabular-nums; }
+}
 .item-cell > [class^='badge'] { align-self: flex-start; }
 // Phone row menu: a plain icon, not a boxed button.
 .dt-mlist .dt-m-menu { background: transparent !important; border: none !important; box-shadow: none !important; color: $gray-500; }

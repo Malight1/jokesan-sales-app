@@ -35,7 +35,7 @@ import Modal from '../components/Modal';
 import SearchSelect from '../components/SearchSelect';
 import StockViews from '../components/StockViews';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const NEEDS_APPROVAL = /manager'?s? pin/i;
 const CONDITIONS: { id: ReturnCondition; label: string; hint: string }[] = [
   { id: 'resellable', label: 'Resellable', hint: 'Goes back on the shelf' },

@@ -5,7 +5,7 @@ import { tillWatch, team, TillWatchEntry, TeamMember } from '../lib/api';
 import { useQuery } from '../lib/hooks';
 import './TillWatchPanel.scss';
 
-const fmt = (n: number) => '₦' + (Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 // The owner's eye on the till (migration 0054): every credit sale a

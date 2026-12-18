@@ -6,7 +6,7 @@ import { tillPayments, TillPayment } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import './TransferWaitModal.scss';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const PROVIDER_NAME: Record<string, string> = { monnify: 'Moniepoint', paystack: 'Paystack', opay: 'OPay' };
 
 // The till's "waiting for the money" screen (migration 0058). Shows the

@@ -24,7 +24,7 @@ import { DocTotals, DocLink } from '../components/DocParts';
 import './Quotes.scss';
 import StockViews from '../components/StockViews';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const fmtDate = (d: string | null | undefined) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const NEEDS_APPROVAL = /manager'?s? pin/i;

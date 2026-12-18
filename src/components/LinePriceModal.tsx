@@ -4,7 +4,7 @@ import Modal from './Modal';
 import NumberInput from './NumberInput';
 import { pluralUnit } from '../lib/units';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 // One cart/sale line's price, with the reason a discount is needed for
 // (migration 0025 — create_sale itself works out the discount amount from

@@ -6,7 +6,7 @@ import NumberInput from './NumberInput';
 import { shifts as shiftsApi, tillPayments, ShiftReport } from '../lib/api';
 import { NOTE_VALUES, printHtml, zReportHtml, getReceiptWidth } from '../lib/receipt';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 // The expected figure is never shown until after the count is submitted —
 // a blind count, so the cashier can't just copy the number they're

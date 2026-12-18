@@ -41,7 +41,7 @@ import { pluralUnit } from '../lib/units';
 // ------------------------------------------------------------------
 
 const num = (n: unknown) => Number(n) || 0;
-export const naira = (n: unknown) => '₦' + Math.round(num(n)).toLocaleString('en-NG');
+export const naira = (n: unknown) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(Math.round(num(n))).toLocaleString('en-NG');
 export const nairaShort = (n: unknown) => {
   const v = num(n);
   const a = Math.abs(v);

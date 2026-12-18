@@ -21,7 +21,7 @@ import './Purchases.scss';
 import { pluralUnit } from '../lib/units';
 import StockViews from '../components/StockViews';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const qtyFmt = (n: number) => (n || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
 
 // Today in the shop's own timezone. toISOString() is UTC, which in Lagos

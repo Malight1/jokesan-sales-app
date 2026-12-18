@@ -13,7 +13,7 @@ import { Loading, ErrorState, Empty } from '../components/DataStates';
 import DataTable, { Column } from '../components/DataTable';
 import NumberInput from '../components/NumberInput';
 
-const fmt = (n: number) => '₦' + (n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
 
 // Moves stock from one branch to another. The stock travels at its original
 // FIFO cost (transfer_stock, migration 0020), so a product's margin is the
