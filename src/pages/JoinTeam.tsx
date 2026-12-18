@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Loader2, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import { team, InviteDetails } from '../lib/api';
 import { useAuth } from '../lib/AuthContext';
 import './Login.scss';
+import { Busy } from '../components/Skeleton';
 
 const ROLE_LABEL: Record<string, string> = {
   admin: 'an admin',
@@ -83,7 +84,7 @@ export default function JoinTeam() {
   );
 
   if (loading) {
-    return shell(<div style={{ textAlign: 'center', padding: '1rem 0' }}><Loader2 className="spin" size={22} aria-label="Loading" /></div>);
+    return shell(<div style={{ textAlign: 'center', padding: '1rem 0' }}><Busy size={22} label="Loading" /></div>);
   }
 
   if (loadError) {
@@ -145,7 +146,7 @@ export default function JoinTeam() {
           </div>
         </div>
         <button type="submit" className="btn-primary auth-submit" disabled={saving}>
-          {saving ? <><Loader2 size={16} className="spin" /> Setting up your account</> : `Join ${invite.company}`}
+          {saving ? <><Busy size={16} /> Setting up your account</> : `Join ${invite.company}`}
         </button>
       </form>
 

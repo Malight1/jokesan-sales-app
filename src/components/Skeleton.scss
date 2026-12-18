@@ -1,0 +1,84 @@
+@use '../styles/variables' as *;
+
+.sk {
+  display: block;
+  max-width: 100%;
+  border-radius: 6px;
+  background: $gray-200;
+
+  &.is-round { border-radius: 10px; flex-shrink: 0; }
+}
+
+.skeleton {
+  animation: sk-in 0.2s $ease 0.08s backwards;
+
+  .sk { animation: sk-pulse 1.5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 90ms); }
+  .sk-slow { margin: 1rem 0 0; text-align: center; font-size: $font-size-sm; color: $gray-500; visibility: hidden; animation: sk-show 0s linear 8s forwards; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+}
+@keyframes sk-in { from { opacity: 0; } }
+@keyframes sk-show { to { visibility: visible; } }
+@keyframes sk-pulse { 50% { opacity: 0.45; } }
+
+.sk-head { display: flex; flex-direction: column; gap: 0.7rem; margin-bottom: 1.5rem; }
+
+.sk-table {
+  border: 1px solid $gray-200; border-radius: $radius; background: $white; overflow: hidden;
+  .sk-tr { display: flex; gap: 1.25rem; align-items: center; min-height: 52px; padding: 0 1rem; border-top: 1px solid $gray-100; }
+  .sk-tr > span { flex: 1 1 0; min-width: 0; &.is-right { text-align: right; .sk { margin-left: auto; } } }
+  .sk-tr > span:first-child { flex-grow: 1.5; }
+  .is-head { min-height: 44px; border-top: none; color: $gray-500; font-size: $font-size-xs; font-weight: 600; > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+  @media (max-width: 640px) {
+    .is-head { display: none; }
+    .sk-tr { min-height: 64px; }
+    .sk-tr > span:not(:first-child):not(:last-child) { display: none; }
+  }
+}
+
+.sk-list { display: flex; flex-direction: column; }
+.sk-item { display: flex; align-items: center; gap: 0.85rem; padding: 0.75rem 0.25rem; border-top: 1px solid $gray-100; &:first-child { border-top: none; } }
+.sk-two { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+
+.sk-cards {
+  display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 1rem;
+  &.is-wide { grid-template-columns: 1fr; }
+  &.is-pair { grid-template-columns: 3fr 2fr; @media (max-width: 900px) { grid-template-columns: 1fr; } }
+}
+.sk-card { display: flex; flex-direction: column; gap: 0.7rem; padding: 1.15rem; border: 1px solid $gray-200; border-radius: $radius; background: $white; }
+
+.sk-form { display: flex; flex-direction: column; gap: 1.25rem; max-width: 560px; > div { display: flex; flex-direction: column; gap: 0.5rem; } }
+.sk-thread { display: flex; flex-direction: column; gap: 0.9rem; .sk { border-radius: 14px; } .is-mine { align-self: flex-end; } }
+
+// The same split as the till itself (POS.scss).
+.sk-till {
+  display: grid; grid-template-columns: clamp(320px, 36%, 480px) minmax(0, 1fr); gap: 1rem;
+  height: calc(100dvh - #{$header-height} - 3rem); overflow: hidden;
+  .sk-till-find { display: flex; flex-direction: column; gap: 0.75rem; overflow: hidden; }
+  .sk-till-sale { display: flex; flex-direction: column; justify-content: space-between; padding: 1.15rem; border: 1px solid $gray-200; border-radius: $radius; background: $white; }
+  .sk-till-empty { display: flex; flex-direction: column; align-items: center; gap: 0.9rem; }
+  @media (max-width: 900px) { grid-template-columns: 1fr; .sk-till-sale { display: none; } }
+}
+
+// Three bars, climbing: the mark, as a working sign.
+.busy {
+  flex-shrink: 0; vertical-align: -2px;
+  rect { fill: currentColor; transform-box: fill-box; transform-origin: 50% 100%; animation: busy 0.9s ease-in-out infinite; }
+  rect:nth-child(2) { animation-delay: 0.12s; }
+  rect:nth-child(3) { animation-delay: 0.24s; }
+}
+@keyframes busy { 0%, 100% { transform: scaleY(0.35); } 45% { transform: scaleY(1); } }
+
+// A list being refreshed keeps its rows and dims, instead of vanishing.
+.data-table.is-refreshing .table-wrapper, .data-table.is-refreshing .dt-mlist { opacity: 0.55; transition: opacity 0.2s linear 0.25s; }
+
+// The app arriving as the opening screen leaves.
+.boot-left {
+  .app-shell .sidebar { animation: app-side 0.5s $ease backwards; }
+  .app-shell .page-content, .till-shell, .auth-card { animation: app-up 0.5s $ease 0.06s backwards; }
+}
+@keyframes app-side { from { opacity: 0; transform: translateX(-18px); } }
+@keyframes app-up { from { opacity: 0; transform: translateY(14px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .skeleton .sk, .busy rect, .boot-left .sidebar, .boot-left .page-content, .boot-left .till-shell, .boot-left .auth-card { animation: none !important; }
+}

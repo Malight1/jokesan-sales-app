@@ -7,13 +7,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, $gray-900 0%, #1e3a8a 100%);
+  background: $gray-50;
   padding: 1.5rem;
 
   .auth-card {
     background: $white;
     border-radius: 16px;
-    box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+    border: 1px solid $gray-200;
+    box-shadow: $shadow-lg;
     width: 100%;
     max-width: 420px;
     padding: 2rem;
@@ -170,5 +171,28 @@
   }
 }
 
-.spin { animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+
+.mail-card {
+  text-align: center;
+
+  h1 { font-size: $font-size-2xl; color: $gray-900; text-wrap: balance; }
+  .mail-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 64px; height: 64px; margin-bottom: 1rem;
+    border-radius: 16px; background: $primary-light; color: $primary;
+    animation: mail-in 0.5s $ease 0.1s backwards;
+  }
+  .mail-to { margin: 0.4rem 0 1.25rem; color: $gray-600; overflow-wrap: anywhere; strong { color: $gray-900; } }
+  .mail-steps {
+    margin: 0 0 1.25rem; padding: 1rem 1rem 1rem 2.2rem; text-align: left;
+    border-radius: $radius; background: $gray-50; color: $gray-700; font-size: $font-size-sm; line-height: 1.5;
+    li + li { margin-top: 0.5rem; }
+    li::marker { color: $primary; font-weight: 700; }
+  }
+  .auth-submit { min-height: 48px; }
+  .auth-foot { line-height: 1.9; a { color: $primary; font-weight: 600; } }
+}
+.auth-card.is-entering { animation: mail-card 0.4s $ease backwards; }
+@keyframes mail-in { from { opacity: 0; transform: scale(0.6); } }
+@keyframes mail-card { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .mail-card .mail-icon, .auth-card.is-entering { animation: none; } }

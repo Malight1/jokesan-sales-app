@@ -23,6 +23,14 @@ export function cacheSet<T>(key: string, data: T): void {
   }
 }
 
+// For a query that can do without its answer: use `fallback` when the server
+// refuses, but let a lost connection through so the saved copy is used (and
+// not overwritten with the fallback).
+export const unlessOffline = <T>(fallback: T) => (e: unknown): T => {
+  if (looksOffline(e)) throw e;
+  return fallback;
+};
+
 // Wipe every cached list. Call on sign-out so the next login on a shared
 // device never shows a previous tenant's stale data.
 export function clearAllCache(): void {

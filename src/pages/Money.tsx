@@ -55,7 +55,7 @@ export default function Money() {
       </PlanLock>
     </div>
   );
-  if (flowQ.loading && !flowQ.data) return <Loading label="Adding up your money…" />;
+  if (flowQ.loading && !flowQ.data) return <Loading shape="dashboard" label="Adding up your money…" />;
   if (flowQ.error) return <ErrorState message={flowQ.error} onRetry={flowQ.refetch} />;
 
   return (

@@ -73,7 +73,7 @@ function TenantDetailPanel() {
   const [confirmingCancelInvite, setConfirmingCancelInvite] = useState<PlatformTenantInvite | null>(null);
   const [noteText, setNoteText] = useState('');
 
-  if (loading) return <Loading label="Loading tenant…" />;
+  if (loading) return <Loading shape="dashboard" label="Loading tenant…" />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
   if (!data) return null;
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Busy } from '../components/Skeleton';
+
 import BrandMark from '../components/BrandMark';
 import { useAuth } from '../lib/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -38,7 +39,7 @@ export default function ResetPassword() {
   if (authLoading) {
     return (
       <div className="auth-screen">
-        <div className="auth-card" style={{ textAlign: 'center' }}><Loader2 className="spin" size={22} /></div>
+        <div className="auth-card" style={{ textAlign: 'center' }}><Busy size={22} /></div>
       </div>
     );
   }
@@ -80,7 +81,7 @@ export default function ResetPassword() {
                        required minLength={8} autoComplete="new-password" />
               </div>
               <button type="submit" className="btn-primary auth-submit" disabled={saving}>
-                {saving ? <><Loader2 size={16} className="spin" /> Saving…</> : 'Save New Password'}
+                {saving ? <><Busy size={16} /> Saving…</> : 'Save New Password'}
               </button>
             </form>
           </>

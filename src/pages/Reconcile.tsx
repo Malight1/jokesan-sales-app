@@ -39,7 +39,7 @@ export default function Reconcile() {
       <p>Upload a statement from your bank or Moniepoint app and ProfixBook matches every line to what you recorded, so lost payments and charges nobody wrote down show up straight away.</p>
     </PlanLock>
   );
-  if (q.loading && !q.data) return <Loading label="Opening the statement…" />;
+  if (q.loading && !q.data) return <Loading shape="table" label="Opening the statement…" />;
   if (q.error) return <ErrorState message={q.error} onRetry={q.refetch} />;
   const st = q.data!;
   const done = st.status === 'done';

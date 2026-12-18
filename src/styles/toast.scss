@@ -14,10 +14,10 @@
   pointer-events: none;
 }
 
-// At the till the top right corner holds Hold, Clear and the quantities, so
-// messages sit over the middle of the top bar instead.
+// The top right corner holds the buttons people press next (New Sale, Hold,
+// Clear), so messages sit over the middle of the top bar instead.
 @media (min-width: 901px) {
-  body:has(.pos-page) .toast-stack { right: auto; left: 50%; transform: translateX(-50%); top: 0.5rem; }
+  .toast-stack { right: auto; left: 50%; transform: translateX(-50%); top: 0.5rem; }
 }
 
 .toast {

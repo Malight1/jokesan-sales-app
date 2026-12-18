@@ -38,7 +38,7 @@ export default function Insights() {
   const loading = salesQ.loading || goodsQ.loading || prodQ.loading || moveQ.loading;
   const error = salesQ.error || goodsQ.error || prodQ.error || moveQ.error;
 
-  if (loading) return <Loading label="Analysing your business…" />;
+  if (loading) return <Loading shape="cards" label="Analysing your business…" />;
   if (error) return <ErrorState message={error} onRetry={() => { salesQ.refetch(); goodsQ.refetch(); prodQ.refetch(); moveQ.refetch(); }} />;
 
   const sales = (salesQ.data ?? []).filter(s => !s.voided);

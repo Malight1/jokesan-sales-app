@@ -6,7 +6,7 @@ import { Loading } from './DataStates';
 
 export default function PlatformGate({ children }: { children: React.ReactNode }) {
   const adminQ = useQuery<boolean>(() => platform.isAdmin(), []);
-  if (adminQ.loading) return <Loading label="Checking access…" />;
+  if (adminQ.loading) return <Loading shape="page" label="Checking access…" />;
   if (!adminQ.data) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }

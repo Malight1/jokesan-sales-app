@@ -1,6 +1,6 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import BootHold from './BootHold';
 import { useAuth } from '../lib/AuthContext';
 import MarketingLayout from '../marketing/MarketingLayout';
 
@@ -13,13 +13,7 @@ import MarketingLayout from '../marketing/MarketingLayout';
 export default function PublicGate() {
   const { session, loading } = useAuth();
 
-  if (loading) {
-    return (
-      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Loader2 className="spin" size={28} color="#2563eb" />
-      </div>
-    );
-  }
+  if (loading) return <BootHold />;
 
   if (session) return <Navigate to="/dashboard" replace />;
 

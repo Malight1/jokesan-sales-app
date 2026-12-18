@@ -20,8 +20,9 @@ import { generateInvoicePdf } from '../lib/invoice';
 import { printReceipt, getReceiptWidth, setReceiptWidth, ReceiptWidth } from '../lib/receipt';
 import { whatsappLink, receiptMessage } from '../lib/whatsapp';
 import { canSharePdf, sharePdf } from '../lib/sharePdf';
-import { looksOffline } from '../lib/offlineCache';
-import { enqueueSale } from '../lib/offlineQueue';
+import { looksOffline, unlessOffline } from '../lib/offlineCache';
+import { useOfflineSent } from '../components/OfflineSender';
+import { enqueueSale, newRef } from '../lib/offlineQueue';
 import { readDraft, writeDraft } from '../lib/saleDraft';
 import { norm } from '../lib/fuzzy';
 import QtyInput from '../components/QtyInput';
@@ -140,8 +141,9 @@ export default function POS() {
   const goodsQ = useQuery<FinishedGood[]>(() => goodsApi.list(), [], { cacheKey: 'pos-goods' });
   const levelsQ = useQuery<StockLevel[]>(() => stock.levels(myBranchId), [myBranchId],
     { cacheKey: `pos-levels-${myBranchId ?? 'default'}` });
+  useOfflineSent(() => { goodsQ.refetch(); levelsQ.refetch(); });
   const custQ = useQuery<Customer[]>(() => customersApi.list(), [], { cacheKey: 'pos-customers' });
-  const payQ = useQuery<Lookup[]>(() => lookups.paymentTypes(), []);
+  const payQ = useQuery<Lookup[]>(() => lookups.paymentTypes(), [], { cacheKey: 'pos-payment-types' });
   const tiersEnabled = hasFeature(tenant, 'price_tiers');
   const listsQ = useQuery<PriceList[]>(() => tiersEnabled ? pricing.lists() : Promise.resolve([]), [tiersEnabled], { cacheKey: 'pos-price-lists' });
   const priceItemsQ = useQuery<PriceListItem[]>(() => tiersEnabled ? pricing.allItems() : Promise.resolve([]), [tiersEnabled], { cacheKey: 'pos-price-items' });
@@ -151,11 +153,11 @@ export default function POS() {
   // Confirmed "Pay by transfer" (migration 0058): which connected account
   // the customer pays into, the request the till is waiting on, and a
   // confirmed payment whose sale still has to be finished (e.g. a PIN).
-  const integQ = useQuery<IntegrationStatus | null>(() => paymentsApi.integrationStatus().catch(() => null), [], { cacheKey: 'pos-integration' });
+  const integQ = useQuery<IntegrationStatus | null>(() => paymentsApi.integrationStatus().catch(unlessOffline(null)), [], { cacheKey: 'pos-integration' });
   const liveProviders = (integQ.data?.providers ?? []).filter(p => p.status === 'live');
   // The bank accounts the owner added under Bank & Cash (0074), so the
   // cashier can pick which one the customer paid into and read out its number.
-  const acctQ = useQuery<TillAccount[]>(() => salesApi.transferAccounts().catch(() => []), [], { cacheKey: 'pos-transfer-accounts' });
+  const acctQ = useQuery<TillAccount[]>(() => salesApi.transferAccounts().catch(unlessOffline<TillAccount[]>([])), [], { cacheKey: 'pos-transfer-accounts' });
   const bankAccounts = acctQ.data ?? [];
   const [transferAcctId, setTransferAcctId] = useState('');
   const transferAcct = bankAccounts.find(a => a.id === transferAcctId) ?? bankAccounts[0] ?? null;
@@ -721,7 +723,9 @@ export default function POS() {
 
   const checkout = async (approval?: { userId: string; pin: string }) => {
     if (blocker) { toast.error(blocker); return; }
-    const payload = buildPayload(approval);
+    // The same reference goes out now and, if the answer gets lost, with the
+    // saved copy, so the server records one sale however often it arrives.
+    const payload = { ...buildPayload(approval), ref: newRef() };
     const payments = splitParts?.map(p => ({ name: (payQ.data ?? []).find(t => t.id === p.payTypeId)?.name ?? 'Payment', amount: r2(p.amount) }));
     const receipt = { ...soldNow(), total, paid, subtotal, vat: vatAmt, vatRate, change, ...(payments ? { payments } : {}) };
     setCheckingOut(true);
@@ -746,17 +750,20 @@ export default function POS() {
       }
       if (looksOffline(e)) {
         // Keep selling — the sale is queued locally and replayed through the
-        // real FIFO engine the moment connectivity returns (useOnlineSync).
+        // real FIFO engine the moment connectivity returns (OfflineSender).
         // Stock shown here is decremented optimistically so the same items
         // aren't oversold twice before that sync happens.
-        const label = `${itemCount} item(s) · ${fmt(total)} · ${customerId ? customerName(customerId) : 'Walk-in'}`;
-        enqueueSale(payload, label);
+        const label = `${itemCount} ${itemCount === 1 ? 'item' : 'items'} · ${fmt(total)} · ${customerId ? customerName(customerId) : 'Walk-in'}`;
+        try { enqueueSale(payload, label, total); } catch {
+          toast.error('This device has no room to save the sale. Leave it on the screen and charge again when the internet is back.');
+          return;
+        }
         levelsQ.setData(prev => prev ? decrementAt(prev, myBranchId, cart.map(l => ({ productId: l.good.id, qty: l.qty }))) : prev);
         goodsQ.setData(prev => prev ? prev.map(g => {
           const line = cart.find(l => l.good.id === g.id);
           return line ? { ...g, qty_balance: g.qty_balance - line.qty } : g;
         }) : prev);
-        toast.info('Offline. Sale saved on this device and will sync automatically.');
+        toast.info('No internet. The sale is saved on this device and will send by itself.');
         setDone({ ...receipt, offline: true });
       } else {
         toast.error(e.message ?? 'Sale failed.');
@@ -899,7 +906,7 @@ export default function POS() {
     const buyer = done.customerId ? customerName(done.customerId) : null;
     const balance = done.total - done.paid;
     // Offline, the number is issued when the sale syncs.
-    const invNo = done.docNo ?? (done.offline ? 'Pending sync' : 'Receipt');
+    const invNo = done.docNo ?? (done.offline ? 'Not sent yet' : 'Receipt');
     const sendWa = () => {
       const text = receiptMessage({
         businessName: tenant?.name ?? 'Receipt', docNo: done.docNo, date: done.at,
@@ -957,7 +964,7 @@ export default function POS() {
           <div className="ps-icon" aria-hidden="true">{done.offline ? <CloudOff size={30} /> : <CheckCircle2 size={30} />}</div>
           <h1>{done.offline ? 'Saved offline' : done.again ? 'Last sale' : 'Sale complete'}</h1>
           {done.docNo && <p className="ps-sub">Invoice {done.docNo}</p>}
-          {done.offline && <p className="ps-note">No network right now. This sale is queued on this device and syncs by itself the moment you're back online.</p>}
+          {done.offline && <p className="ps-note">No network right now. This sale is saved on this device and sends by itself when the internet is back. Don't clear this browser's data before then.</p>}
 
           {/* The one number the cashier acts on next, so it's the biggest. */}
           {done.change > 0 && !done.again && (
@@ -996,7 +1003,7 @@ export default function POS() {
     );
   }
 
-  if (goodsQ.loading) return <Loading label="Loading products…" />;
+  if (goodsQ.loading && !goodsQ.data) return <Loading shape="till" label="Opening the till" />;
   if (goodsQ.error) return <ErrorState message={goodsQ.error} onRetry={goodsQ.refetch} />;
   if (till.blocked) return <OpenTillScreen onOpened={till.refetch} />;
 

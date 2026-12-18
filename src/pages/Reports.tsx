@@ -681,7 +681,7 @@ function ReportView({ tab }: { tab: Tab }) {
     }
   };
 
-  if (loading) return <Loading label="Building reports…" />;
+  if (loading) return <Loading shape="dashboard" label="Building reports" />;
   if (error) return <ErrorState message={error} onRetry={() => { salesQ.refetch(); expQ.refetch(); goodsQ.refetch(); }} />;
 
   const locked = !!def.feature && !hasFeature(tenant, def.feature);

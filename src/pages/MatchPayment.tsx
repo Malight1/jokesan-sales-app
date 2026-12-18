@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Landmark, Wand2, CheckCircle2, ArrowRight, RefreshCcw, ImagePlus, Loader2, X } from 'lucide-react';
+import { Landmark, Wand2, CheckCircle2, ArrowRight, RefreshCcw, ImagePlus, X } from 'lucide-react';
 import { sales as salesApi, customers as customersApi, lookups, SalesOrder, Customer, Lookup } from '../lib/api';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
@@ -8,6 +8,7 @@ import NumberInput from '../components/NumberInput';
 import { parseBankAlert, rankMatches, ParsedAlert, MatchCandidate } from '../lib/bankAlert';
 import { extractTextFromImage } from '../lib/ocr';
 import Modal from '../components/Modal';
+import { Busy } from '../components/Skeleton';
 
 const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
@@ -110,7 +111,7 @@ export default function MatchPayment() {
     }
   };
 
-  if (salesQ.loading) return <Loading label="Loading sales…" />;
+  if (salesQ.loading) return <Loading shape="form" label="Loading sales…" />;
   if (salesQ.error) return <ErrorState message={salesQ.error} onRetry={salesQ.refetch} />;
 
   const confirmSale = matches.find(m => m.saleId === confirmId);
@@ -157,7 +158,7 @@ export default function MatchPayment() {
           />
           {ocrRunning ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#2563eb', fontSize: '0.85rem', fontWeight: 600 }}>
-              <Loader2 size={16} className="spin" /> Reading screenshot…
+              <Busy size={16} /> Reading screenshot…
             </div>
           ) : imagePreview ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

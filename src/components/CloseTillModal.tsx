@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Printer } from 'lucide-react';
 import Modal from './Modal';
 import { ErrorState } from './DataStates';
 import NumberInput from './NumberInput';
 import { shifts as shiftsApi, tillPayments, ShiftReport } from '../lib/api';
+import { getQueue, isMyItem, subscribeQueue } from '../lib/offlineQueue';
 import { NOTE_VALUES, printHtml, zReportHtml, getReceiptWidth } from '../lib/receipt';
 
 const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -22,6 +23,16 @@ export default function CloseTillModal({ onClose, onDone }: { onClose: () => voi
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ShiftReport | null>(null);
+
+  // A sale still on this device isn't in the server's expected cash, so
+  // closing now would show the drawer over. It still goes to this till when
+  // it arrives, with a note that this count did not include it.
+  const mine = () => getQueue().filter(isMyItem).length;
+  const [unsent, setUnsent] = useState(mine);
+  useEffect(() => {
+    const stop = subscribeQueue(() => setUnsent(mine()));
+    return stop;
+  }, []);
 
   const countedCash = NOTE_VALUES.reduce((s, n) => s + n * (notesCount[n] || 0), 0) + (other || 0);
 
@@ -86,6 +97,11 @@ export default function CloseTillModal({ onClose, onDone }: { onClose: () => voi
       <div className="modal-header"><h2>Close till</h2></div>
       <div className="modal-body">
         {error && <ErrorState message={error} />}
+        {unsent > 0 && (
+          <div className="alert alert-warning" role="alert">
+            <span><strong>{unsent} {unsent === 1 ? 'entry has' : 'entries have'} not been sent yet.</strong> The expected cash will not include {unsent === 1 ? 'it' : 'them'}. Wait for {unsent === 1 ? 'it' : 'them'} to send before you close.</span>
+          </div>
+        )}
         <p className="till-close-hint">Count the drawer note by note. What the drawer should hold only shows after you close.</p>
         <div className="till-count" role="group" aria-label="Cash counted, by note">
           {NOTE_VALUES.map(n => (
@@ -114,7 +130,7 @@ export default function CloseTillModal({ onClose, onDone }: { onClose: () => voi
       <div className="modal-footer">
         <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
         <button type="button" className="btn-primary" disabled={pending} onClick={submit}>
-          {pending ? 'Closing…' : 'Close till'}
+          {pending ? 'Closing…' : unsent > 0 ? 'Close anyway' : 'Close till'}
         </button>
       </div>
     </Modal>

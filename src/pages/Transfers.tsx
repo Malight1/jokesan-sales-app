@@ -100,7 +100,7 @@ export default function Transfers() {
     { key: 'note', header: 'Note', value: t => t.note ?? '', render: t => t.note ?? 'Not set' },
   ];
 
-  if (branchesLoading) return <Loading label="Loading branches…" />;
+  if (branchesLoading) return <Loading shape="form" label="Loading branches…" />;
 
   if (!multi || active.length < 2) {
     return (

@@ -39,9 +39,9 @@ function formatMeta(meta: Record<string, any> | null, action = ''): string {
   return out.join(', ');
 }
 
-const NICE: Record<string, string> = { finished_goods: 'Product', raw_materials: 'Material', sales_orders: 'Sale', profiles: 'Team member', tenants: 'Business settings', purchase_orders: 'Purchase', production_runs: 'Production' };
+const NICE: Record<string, string> = { offline_entries: 'Offline sale', finished_goods: 'Product', raw_materials: 'Material', sales_orders: 'Sale', profiles: 'Team member', tenants: 'Business settings', purchase_orders: 'Purchase', production_runs: 'Production' };
 const prettyEntity = (e: string | null) => e ? (NICE[e] ?? sentence(e)) : '';
-const DID: Record<string, string> = { price_change: 'Changed a price', sale_void: 'Cancelled a sale', discount_override: 'Approved a discount', role_change: 'Changed a role', stock_adjustment: 'Adjusted stock', settings_update: 'Changed settings', below_cost_sale: 'Sold below cost' };
+const DID: Record<string, string> = { price_change: 'Changed a price', sale_void: 'Cancelled a sale', discount_override: 'Approved a discount', role_change: 'Changed a role', stock_adjustment: 'Adjusted stock', settings_update: 'Changed settings', below_cost_sale: 'Sold below cost', offline_entry_refused: 'Offline sale needs checking', offline_entry_recorded: 'Recorded an offline sale', offline_entry_dismissed: 'Left out an offline sale', offline_gap_settled: 'Explained a missing offline sale' };
 const prettyAction = (a: string) => DID[a] ?? sentence(a);
 const when = (d: string) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const day = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });

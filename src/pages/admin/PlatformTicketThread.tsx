@@ -94,7 +94,7 @@ function ThreadPanel() {
     else toast.error(statusMut.error ?? 'Could not update the status.');
   };
 
-  if (ticketQ.loading || messagesQ.loading) return <Loading label="Loading ticket…" />;
+  if (ticketQ.loading || messagesQ.loading) return <Loading shape="thread" label="Loading ticket…" />;
   if (ticketQ.error) return <ErrorState message={ticketQ.error} onRetry={ticketQ.refetch} />;
   if (messagesQ.error) return <ErrorState message={messagesQ.error} onRetry={messagesQ.refetch} />;
   if (!ticket) return <ErrorState message="This ticket doesn't exist, or was deleted with its business." />;

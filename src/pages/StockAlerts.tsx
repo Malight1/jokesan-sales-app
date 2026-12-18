@@ -187,7 +187,7 @@ export default function StockAlerts() {
         </div>
       </div>
 
-      {levelsQ.loading && <Loading label="Checking stock levels…" />}
+      {levelsQ.loading && <Loading shape="table" label="Checking stock levels…" />}
       {levelsQ.error && <ErrorState message={levelsQ.error} onRetry={levelsQ.refetch} />}
 
       {!levelsQ.loading && !levelsQ.error && totalAlerts > 0 && (

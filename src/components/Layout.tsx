@@ -2,10 +2,10 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingCart, Package, Truck,
-  FlaskConical, DollarSign, Users, UserCheck, BarChart2, ArrowLeftRight, Bell, LogOut, Settings as SettingsIcon, Lightbulb, Monitor, Upload, ShieldCheck, Landmark, BadgeCheck, CloudOff, WifiOff, AlertTriangle, XCircle, Menu, UserCircle, MapPin, Repeat, Layers, Receipt, Send, Sparkles, LifeBuoy, Building2, MessageSquare, Wallet,
+  FlaskConical, DollarSign, Users, UserCheck, BarChart2, ArrowLeftRight, Bell, LogOut, Settings as SettingsIcon, Lightbulb, Monitor, Upload, ShieldCheck, Landmark, BadgeCheck, CloudOff, CloudUpload, WifiOff, AlertTriangle, XCircle, Menu, UserCircle, MapPin, Repeat, Layers, Receipt, Send, Sparkles, LifeBuoy, Bug, Building2, MessageSquare, Wallet,
   Search, HandCoins, CalendarClock, Hourglass, CheckCircle2, Stamp, PanelLeftClose, PanelLeftOpen, ScanBarcode, Home, Factory
 } from 'lucide-react';
-import { stock, branches as branchesApi, support as supportApi, platform as platformApi, alerts as alertsApi, StockLevel, AlertsSummary } from '../lib/api';
+import { stock, branches as branchesApi, support as supportApi, platform as platformApi, alerts as alertsApi, offline as offlineApi, StockLevel, AlertsSummary, OfflineSummary } from '../lib/api';
 import { naira } from '../lib/money';
 import CommandPalette, { PalettePage } from './CommandPalette';
 import { useQuery } from '../lib/hooks';
@@ -16,8 +16,8 @@ import { canAccess } from '../lib/permissions';
 import { useBranches } from '../lib/useBranches';
 import { lowStockRows } from '../lib/branchStock';
 import { useOnlineSync } from '../lib/useOnlineSync';
-import PendingSyncPanel from './PendingSyncPanel';
-import ConfirmDialog from './ConfirmDialog';
+import PendingSyncPanel, { WaitingNotice } from './PendingSyncPanel';
+import ErrorBoundary from './ErrorBoundary';
 import BrandMark from './BrandMark';
 import { HelpButton, PageTour } from './help/HelpCenter';
 import { isRetail, label } from '../retail';
@@ -45,6 +45,7 @@ const navItems = [
       { to: '/quotes', label: 'Quotes', icon: Receipt },
       { to: '/deliveries', label: 'Deliveries', icon: Send },
       { to: '/money-received', label: 'Money Received', icon: BadgeCheck },
+      { to: '/offline-sales', label: 'Offline sales', icon: CloudUpload },
       { to: '/match-payment', label: 'Match Bank Payment', icon: Landmark },
     ],
   },
@@ -115,6 +116,7 @@ const pageTitles: Record<string, string> = {
   '/pos': 'Point of Sale',
   '/match-payment': 'Match Bank Payment',
   '/money-received': 'Money Received',
+  '/offline-sales': 'Offline sales',
   '/import': 'Import Data',
   '/sales': 'Sales Orders',
   '/quotes': 'Quotes',
@@ -142,6 +144,7 @@ const pageTitles: Record<string, string> = {
   '/platform/tenants': 'Tenants',
   '/platform/payments': 'Payments',
   '/platform/support': 'Support Tickets',
+  '/platform/errors': 'App errors',
 };
 
 const roleLabels: Record<string, string> = {
@@ -182,9 +185,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   }, [tenant?.id, planNow, role]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data: levels } = useQuery<StockLevel[]>(
     () => (profile ? stock.levels(seeAll ? null : myBranchId) : Promise.resolve([])), [profile, seeAll, myBranchId]);
-  const { online, pendingCount, failedCount, queue } = useOnlineSync();
+  const { online, waitingCount, queue } = useOnlineSync();
   const [showSync, setShowSync] = useState(false);
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -195,8 +197,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const accountRef = useRef<HTMLDivElement>(null);
 
   const handleSignOutClick = () => {
-    if (pendingCount + failedCount > 0) setConfirmSignOut(true);
-    else signOut();
+    // Nothing to lose by leaving: they go out whoever is signed in.
+    if (waitingCount > 0) toast.info(`${waitingCount} offline ${waitingCount === 1 ? 'sale' : 'sales'} will still send by ${waitingCount === 1 ? 'itself' : 'themselves'}.`);
+    signOut();
   };
 
   // An admin's "working at" branch decides where their sales, purchases and
@@ -237,6 +240,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       : Promise.resolve(0)),
     [isPlatformAdmin, location.pathname]);
   const adminWaiting = adminWaitingQ.data ?? 0;
+  const openErrorsQ = useQuery<number>(
+    () => (isPlatformAdmin ? platformApi.openErrorCount().catch(() => 0) : Promise.resolve(0)), [isPlatformAdmin, location.pathname]);
+  const openErrors = openErrorsQ.data ?? 0;
   // Overdue debts, bills due, batches near expiry and bank lines to check
   // (0068). Loaded once, and again each time the bell is opened.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -244,12 +250,23 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     () => (profile && role !== 'cashier' ? alertsApi.summary().catch(() => ({} as AlertsSummary)) : Promise.resolve({} as AlertsSummary)),
     [profile, notifOpen]);
   const extra = alertsQ.data ?? {};
+  // Sales made with no network (0076): what came in, and what needs a look.
+  const offlineQ = useQuery<OfflineSummary>(
+    () => (role === 'admin' || role === 'accounts' ? offlineApi.summary().catch(() => ({})) : Promise.resolve({})),
+    [role, notifOpen, location.pathname]);
+  const refetchOffline = offlineQ.refetch;
+  useEffect(() => {
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) void refetchOffline(); }, 60_000);
+    return () => window.clearInterval(t);
+  }, [refetchOffline]);
+  const off = offlineQ.data ?? {};
+  const offlineCheck = (off.review ?? 0) + (off.missing ?? 0);
   const debtsN = extra.debts?.count ?? 0;
   const billsN = extra.bills?.count ?? 0;
   const expiringN = extra.expiring?.count ?? 0;
   const bankN = extra.bank?.count ?? 0;
-  const bellCount = alertCount + supportUnread + debtsN + billsN + expiringN + (bankN > 0 ? 1 : 0);
-  const bellAllClear = bellCount === 0;
+  const bellCount = alertCount + supportUnread + debtsN + billsN + expiringN + offlineCheck + (bankN > 0 ? 1 : 0);
+  const bellAllClear = bellCount === 0 && !off.today;
 
   // Ctrl K / Cmd K opens the search from anywhere.
   useEffect(() => {
@@ -330,6 +347,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         { to: '/platform/tenants', label: 'Tenants', icon: Building2 },
         { to: '/platform/payments', label: 'Payments', icon: Receipt },
         { to: '/platform/support', label: 'Support Tickets', icon: LifeBuoy },
+        { to: '/platform/errors', label: 'App errors', icon: Bug },
       ],
     });
     // Only shown for an admin who ALSO runs a real tenant of their own —
@@ -360,12 +378,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     const lock = ROUTE_FEATURE[it.to] ? lockFor(tenant, ROUTE_FEATURE[it.to]) : null;
     return {
       to: it.to, label: it.label, icon: it.icon,
-      badge: it.to === '/stock-alerts' ? alertCount : it.to === '/support' ? supportUnread : it.to === '/platform/support' ? adminWaiting : 0,
+      badge: it.to === '/stock-alerts' ? alertCount : it.to === '/support' ? supportUnread : it.to === '/platform/support' ? adminWaiting : it.to === '/platform/errors' ? openErrors : it.to === '/offline-sales' ? offlineCheck : 0,
       tag: lock ? <PlanTag lock={lock} /> : undefined,
     };
   }));
   const platformGroups: NavGroup[] = isPlatformAdmin ? [
-    { key: 'platform', label: 'Platform', icon: ShieldCheck, paths: ['/platform/tenants', '/platform/payments', '/platform/support', '/platform'] },
+    { key: 'platform', label: 'Platform', icon: ShieldCheck, paths: ['/platform/tenants', '/platform/payments', '/platform/support', '/platform/errors', '/platform'] },
     ...(inAdminMode && tenant ? [{ key: 'mine', label: 'My business', icon: Home, paths: ['/dashboard'] }] : []),
   ] : [];
   const shopAll = fillGroups([...RETAIL_GROUPS, ...platformGroups], entries);
@@ -402,10 +420,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="till-topbar-right">
-            {(!online || pendingCount > 0 || failedCount > 0) && (
-              <button onClick={() => setShowSync(true)} className={`till-chip ${!online || failedCount > 0 ? 'is-bad' : 'is-warn'}`}>
+            {(!online || waitingCount > 0) && (
+              <button onClick={() => setShowSync(true)} aria-label="See what is waiting to send" className={`till-chip ${!online ? 'is-bad' : 'is-warn'}`}>
                 {!online ? <WifiOff size={13} /> : <CloudOff size={13} />}
-                {!online ? 'Offline' : `${pendingCount + failedCount} pending sync`}
+                {!online ? <>Offline<span className="sync-words">{waitingCount ? `, ${waitingCount} waiting` : ''}</span></> : <>{waitingCount}<span className="sync-words"> waiting to send</span></>}
               </button>
             )}
             <HelpButton variant="chip" />
@@ -417,27 +435,18 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="till-content">
+          <WaitingNotice online={online} waiting={waitingCount} onOpen={() => setShowSync(true)} />
           {!acct.live && (
             <div className="alert alert-warning" style={{ marginBottom: '1rem' }}>
               <AlertTriangle size={16} style={{ flexShrink: 0 }} />
               <div><strong>Read-only right now.</strong> Ask your manager to sort out the account before selling.</div>
             </div>
           )}
-          <div className="page-under">{children}</div>
+          <div className="page-under"><ErrorBoundary resetKey={location.pathname}>{children}</ErrorBoundary></div>
           <div id="page-slot" />
         </main>
         <PageTour />
         {showSync && <PendingSyncPanel queue={queue} online={online} onClose={() => setShowSync(false)} />}
-        {confirmSignOut && (
-          <ConfirmDialog
-            title="Unsynced sales pending"
-            message={<>You have <strong>{pendingCount + failedCount}</strong> sale{pendingCount + failedCount !== 1 ? 's' : ''} not yet synced. Signing out now will <strong>discard them</strong>. Cancel, then tap the "pending sync" button to sync first.</>}
-            confirmLabel="Sign out anyway"
-            pending={false}
-            onConfirm={() => { setConfirmSignOut(false); signOut(); }}
-            onCancel={() => setConfirmSignOut(false)}
-          />
-        )}
       </div>
     );
   }
@@ -514,19 +523,20 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
           <div className="topbar-right">
             {!shop && searchButton}
-            {(!online || pendingCount > 0 || failedCount > 0) && (
+            {(!online || waitingCount > 0) && (
               <button
                 onClick={() => setShowSync(true)}
                 className="date-badge"
                 style={{
                   display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', border: 'none',
-                  background: !online ? '#fef2f2' : failedCount > 0 ? '#fef2f2' : '#fffbeb',
-                  color: !online || failedCount > 0 ? '#dc2626' : '#d97706',
+                  background: !online ? '#fef2f2' : '#fffbeb',
+                  color: !online ? '#dc2626' : '#d97706',
                 }}
-                title="View pending sync"
+                title="See what is waiting to send"
+                aria-label="See what is waiting to send"
               >
                 {!online ? <WifiOff size={13} /> : <CloudOff size={13} />}
-                {!online ? 'Offline' : `${pendingCount + failedCount} pending sync`}
+                {!online ? <>Offline<span className="sync-words">{waitingCount ? `, ${waitingCount} waiting` : ''}</span></> : <>{waitingCount}<span className="sync-words"> waiting to send</span></>}
               </button>
             )}
 
@@ -590,6 +600,26 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                             <span className="notif-sub">
                               {supportUnread === 1 ? '1 ticket has a new reply' : `${supportUnread} tickets have new replies`}
                             </span>
+                          </span>
+                        </Link>
+                      )}
+                      {offlineCheck > 0 && (
+                        <Link to="/offline-sales" className="notif-item">
+                          <span className="notif-dot crit"><CloudUpload size={15} /></span>
+                          <span className="notif-body">
+                            <span className="notif-title">{offlineCheck === 1 ? '1 offline sale needs' : `${offlineCheck} offline sales need`} checking</span>
+                            <span className="notif-sub">
+                              {[off.review ? `${off.review} not recorded yet` : '', off.missing ? `${off.missing} never arrived` : ''].filter(Boolean).join(' · ')}
+                            </span>
+                          </span>
+                        </Link>
+                      )}
+                      {(off.today ?? 0) > 0 && (
+                        <Link to="/offline-sales" className="notif-item">
+                          <span className="notif-dot info"><CloudUpload size={15} /></span>
+                          <span className="notif-body">
+                            <span className="notif-title">{off.today === 1 ? '1 offline sale' : `${off.today} offline sales`} came in, {naira(off.today_total ?? 0)}</span>
+                            <span className="notif-sub">In the last 24 hours. See who made them and when.</span>
                           </span>
                         </Link>
                       )}
@@ -695,6 +725,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="page-content" id="main">
+          <WaitingNotice online={online} waiting={waitingCount} onOpen={() => setShowSync(true)} />
           {!acct.live && (
             <div className="alert alert-warning" style={{ alignItems: 'flex-start', gap: 10, marginBottom: '1rem' }}>
               <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -717,7 +748,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           )}
-          <div className="page-under">{children}</div>
+          <div className="page-under"><ErrorBoundary resetKey={location.pathname}>{children}</ErrorBoundary></div>
           <div id="page-slot" />
         </main>
         <PageTour />
@@ -732,17 +763,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       <CommandPalette role={role} retail={retail} pages={palettePages} tenant={tenant} open={paletteOpen && !inAdminMode} onClose={() => setPaletteOpen(false)} />
       {showSync && <PendingSyncPanel queue={queue} online={online} onClose={() => setShowSync(false)} />}
-
-      {confirmSignOut && (
-        <ConfirmDialog
-          title="Unsynced sales pending"
-          message={<>You have <strong>{pendingCount + failedCount}</strong> sale{pendingCount + failedCount !== 1 ? 's' : ''} not yet synced to the server. Signing out now will <strong>discard them</strong>. Click Cancel, then use the "pending sync" badge in the top bar to sync first if you'd rather not lose them.</>}
-          confirmLabel="Sign out anyway"
-          pending={false}
-          onConfirm={() => { setConfirmSignOut(false); signOut(); }}
-          onCancel={() => setConfirmSignOut(false)}
-        />
-      )}
     </div>
   );
 }

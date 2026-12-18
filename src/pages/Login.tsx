@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
-import { platform } from '../lib/api';
 import { supabase } from '../lib/supabase';
-import { Loader2, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
+import BootHold from '../components/BootHold';
 import './Login.scss';
+import { Busy } from '../components/Skeleton';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
@@ -32,26 +33,24 @@ function friendlyAuthError(msg: string, mode: Mode): string {
 }
 
 export default function Login() {
-  const { signIn, signUp, session } = useAuth();
+  const { signIn, signUp, session, profile, tenant, opening, isPlatformAdmin } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   // Once authenticated, leave the login screen — platform admins land on
   // the admin overview, everyone else on their own tenant dashboard.
   useEffect(() => {
-    if (!session) return;
-    let alive = true;
-    platform.isAdmin()
-      .then(isAdmin => { if (alive) navigate(isAdmin ? '/platform' : '/dashboard', { replace: true }); })
-      .catch(() => { if (alive) navigate('/dashboard', { replace: true }); });
-    return () => { alive = false; };
-  }, [session, navigate]);
+    if (session && !opening) navigate(isPlatformAdmin ? '/platform' : '/dashboard', { replace: true });
+  }, [session, opening, isPlatformAdmin, navigate]);
   // A marketing-page "Start free trial" button links here with ?signup=1 so
   // it lands straight in sign-up mode instead of sign-in.
   const [mode, setMode] = useState<Mode>(searchParams.get('signup') ? 'signup' : 'login');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // On a phone the form is longer than the screen and the button is at the
+  // bottom of it, so bring the message to the person.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'center' }); }, [error]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -70,7 +69,6 @@ export default function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setNotice(null);
     setLoading(true);
 
     if (mode === 'forgot') {
@@ -80,7 +78,7 @@ export default function Login() {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (error) setError(friendlyAuthError(error.message, mode));
-      else setNotice(`If ${email.trim()} has an account, a link to set a new password is on its way. Check spam too.`);
+      else navigate('/check-email', { state: { email: email.trim(), kind: 'reset' } });
     } else if (mode === 'login') {
       const { error } = await signIn(email.trim(), password);
       if (error) setError(/confirm/i.test(error) ? error : friendlyAuthError(error, mode));
@@ -88,12 +86,13 @@ export default function Login() {
       if (password.length < 8) { setError('Use a password with at least 8 characters.'); setLoading(false); return; }
       const { error } = await signUp({ email: email.trim(), password, fullName, companyName, tenantType, businessType });
       if (error) setError(friendlyAuthError(error, mode));
-      else setNotice('Account created. Check your email for a confirmation link (look in spam too), then sign in.');
+      else navigate('/check-email', { replace: true, state: { email: email.trim(), kind: 'signup' } });
     }
     setLoading(false);
   };
 
-  const switchMode = (next: Mode) => { setMode(next); setError(null); setNotice(null); };
+  const firstName = (profile?.full_name ?? '').trim().split(/\s+/)[0];
+  const switchMode = (next: Mode) => { setMode(next); setError(null); };
   // The most common reason a new owner can't get in: they never clicked
   // the confirmation link (or it expired). Let them get a fresh one.
   const unconfirmed = mode === 'login' && !!error && /confirm/i.test(error);
@@ -101,12 +100,14 @@ export default function Login() {
     setLoading(true);
     const { error: err } = await supabase.auth.resend({ type: 'signup', email: email.trim() });
     setLoading(false);
-    if (err) setError(err.message);
-    else { setError(null); setNotice(`A new confirmation link is on its way to ${email.trim()}.`); }
+    if (err) setError(friendlyAuthError(err.message, mode));
+    else navigate('/check-email', { state: { email: email.trim(), kind: 'signup' } });
   };
 
   return (
     <div className="auth-screen">
+      {/* From here to the first page: the opening screen, with their name once we know it. */}
+      {session && <BootHold atOnce atLeast={firstName && tenant ? 1400 : 700} title={firstName && tenant ? `Welcome, ${firstName}` : 'Signing you in'} line={firstName && tenant ? `Opening ${tenant.name}` : ''} />}
       <div className="auth-card">
         <div className="auth-brand">
           <BrandMark size={52} className="auth-mark" />
@@ -127,7 +128,7 @@ export default function Login() {
         )}
 
         {error && (
-          <div className="auth-alert error">
+          <div className="auth-alert error" role="alert" ref={errorRef}>
             {error}
             {unconfirmed && (
               <button type="button" className="link-btn auth-alert-action" onClick={resendConfirmation} disabled={loading || !email.trim()}>
@@ -136,7 +137,6 @@ export default function Login() {
             )}
           </div>
         )}
-        {notice && <div className="auth-alert success">{notice}</div>}
 
         <form onSubmit={handleSubmit}>
           {mode === 'signup' && (
@@ -194,7 +194,7 @@ export default function Login() {
           )}
 
           <button type="submit" className="btn-primary auth-submit" disabled={loading}>
-            {loading ? <><Loader2 size={16} className="spin" /> Please wait…</>
+            {loading ? <><Busy size={16} /> {mode === 'login' ? 'Signing you in' : mode === 'signup' ? 'Creating your account' : 'Sending the link'}</>
               : mode === 'login' ? 'Sign In' : mode === 'signup' ? 'Create Account' : 'Send Reset Link'}
           </button>
         </form>

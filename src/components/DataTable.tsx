@@ -1,7 +1,8 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, Download, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, FileDown, MoreVertical } from 'lucide-react';
-import { Loading, ErrorState, Empty } from './DataStates';
+import { ErrorState, Empty } from './DataStates';
+import Skeleton, { TableSkeleton } from './Skeleton';
 import { exportExcel, exportCSV, exportPDF, ExportColumn } from '../lib/exporters';
 import { useAuth } from '../lib/AuthContext';
 import { useFindFromUrl } from '../lib/useOpenFromUrl';
@@ -219,11 +220,19 @@ export default function DataTable<T>({
     }
   };
 
-  if (loading) return <Loading />;
+  // Nothing to show yet: the real headings with rows still to come. With rows
+  // already here, keep them while the fresh ones load.
+  if (loading && !rows?.length) {
+    return (
+      <Skeleton shape="table" label="Loading the list">
+        <TableSkeleton headers={columns.slice(0, 7).map(c => ({ label: c.header, right: c.align === 'right' }))} />
+      </Skeleton>
+    );
+  }
   if (error) return <ErrorState message={error} onRetry={onRetry} />;
 
   return (
-    <div className="data-table" ref={topRef}>
+    <div className={`data-table${loading ? ' is-refreshing' : ''}`} ref={topRef} aria-busy={loading || undefined}>
       {views}
       <div className="dt-toolbar">
         {searchKeys?.length ? (

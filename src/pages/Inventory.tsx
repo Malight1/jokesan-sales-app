@@ -216,7 +216,7 @@ export default function Inventory() {
         <button className="btn-primary" onClick={openCreate}><Plus size={16} /> Add Material</button>
       </div>
 
-      {loading && <Loading label="Loading materials…" />}
+      {loading && <Loading shape="table" label="Loading materials" />}
       {error && <ErrorState message={error} onRetry={refetch} />}
 
       {!loading && !error && rows && rows.length === 0 && (

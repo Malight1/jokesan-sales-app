@@ -5139,4 +5139,196 @@ begin
   perform t_su();
 end $$;
 
+-- ---------- 0075: send once, and app errors ----------
+do $$
+declare
+  v_owner uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin uuid;
+  v_t     uuid := t_id('tenant');
+  v_lagos uuid := t_id('lagos');
+  v_soap  uuid := t_id('soap');
+  v_ref   uuid := gen_random_uuid();
+  v_ref2  uuid := gen_random_uuid();
+  v_ref3  uuid := gen_random_uuid();
+  v_ref4  uuid := gen_random_uuid();
+  v_cash  uuid; v_bank uuid; v_cust uuid;
+  v_a uuid; v_b uuid; v_before numeric; v_total numeric; v_args jsonb; v_err uuid; v_flag boolean; v_n int;
+begin
+  perform t_su();
+  update tenants set vat_enabled = false where id = v_t;
+  select id into v_cash from payment_types where tenant_id = v_t and name ~* 'cash' limit 1;
+  select id into v_bank from payment_types where tenant_id = v_t and name ~* 'transfer' limit 1;
+  select id into v_cust from customers where tenant_id = v_t order by created_at, id limit 1;
+  update finished_goods set selling_price = 100 where id = v_soap;
+  perform t_as(v_owner);
+  perform public.set_my_branch(v_lagos);
+  perform public.adjust_stock(v_lagos, 'finished_good', v_soap, 20, 50, 'Found in stock count');
+  v_before := t_stock(v_lagos, v_soap);
+
+  v_args := jsonb_build_object('p_customer', v_cust, 'p_date', current_date, 'p_payment_type', v_cash,
+    'p_amount_paid', 50, 'p_items', t_items(v_soap, 2, 100)::jsonb, 'p_vat_rate', 0, 'p_branch', v_lagos);
+  v_a := public.save_sale_once(v_ref, v_args);
+  v_b := public.save_sale_once(v_ref, v_args);
+  perform t_rec('the same sale sent twice is recorded once', v_a is not null and v_a = v_b);
+  perform t_rec('and the stock goes down once', t_stock(v_lagos, v_soap) = v_before - 2,
+    (v_before - t_stock(v_lagos, v_soap))::text);
+
+  perform public.save_payment_once(v_ref2, v_a, 100, v_cash);
+  perform public.save_payment_once(v_ref2, v_a, 100, v_cash);
+  perform t_rec('the same payment sent twice is recorded once',
+    (select amount_paid = 150 and balance = 50 from sales_orders where id = v_a));
+
+  v_args := jsonb_build_object('p_customer', null, 'p_date', current_date, 'p_branch', v_lagos,
+    'p_payments', jsonb_build_array(jsonb_build_object('payment_type_id', v_cash, 'amount', 120),
+                                    jsonb_build_object('payment_type_id', v_bank, 'amount', 80)),
+    'p_items', t_items(v_soap, 2, 100)::jsonb);
+  v_a := public.save_sale_once(v_ref3, v_args);
+  perform t_rec('a split sale goes through too, with both parts',
+    v_a = public.save_sale_once(v_ref3, v_args) and (select count(*) = 2 from sale_payments where sales_order_id = v_a));
+
+  v_args := jsonb_build_object('p_customer', null, 'p_date', current_date, 'p_payment_type', v_cash,
+    'p_amount_paid', 9999900, 'p_items', t_items(v_soap, 99999, 100)::jsonb, 'p_branch', v_lagos);
+  perform t_err('a sale the shop has no stock for is still refused',
+    format('select public.save_sale_once(%L::uuid, %L::jsonb)', v_ref4, v_args), 'Only');
+  v_args := v_args || jsonb_build_object('p_amount_paid', 100, 'p_items', t_items(v_soap, 1, 100)::jsonb);
+  perform t_rec('and the same reference can be used again after a refusal', public.save_sale_once(v_ref4, v_args) is not null);
+  perform t_err('nobody can read the references', 'select * from sync_refs', 'permission denied');
+  perform t_err('or the errors', 'select * from app_errors', 'permission denied');
+
+  v_flag := public.log_app_error('crash', 'Cannot read item 12', 'at POS', '/pos', 'abc', 'Android');
+  perform t_rec('a new error asks for an email', v_flag);
+  perform public.log_app_error('crash', 'Cannot read item 99', 'at POS', '/pos', 'abc', 'Android');
+  perform t_err('a business can''t read the error list', 'select * from public.platform_app_errors()', 'Not authorised');
+  perform t_err('or take the email queue', 'select * from public.claim_app_errors()', 'permission denied');
+  perform t_su();
+  select id into v_err from app_errors where page = '/pos';
+  perform t_rec('the same error twice is one row, counted twice, with the business on it',
+    (select count(*) = 1 and max(times) = 2 from app_errors where page = '/pos')
+    and exists (select 1 from app_error_tenants where error_id = v_err and tenant_id = v_t));
+
+  select count(*) into v_n from public.claim_app_errors();
+  perform t_rec('the email picks the error up once', v_n = 1 and not exists (select 1 from public.claim_app_errors()));
+
+  v_admin := gen_random_uuid();
+  insert into auth.users (id, email, raw_user_meta_data) values (v_admin, 'errs@profixbook.test', '{"company_name":"Errs","tenant_type":"single","full_name":"E"}');
+  insert into platform_admins (user_id) values (v_admin);
+  perform t_as(v_admin);
+  perform t_rec('the platform owner sees it with the business name',
+    (select cardinality(businesses) = 1 from public.platform_app_errors() where id = v_err));
+  perform public.platform_set_error_fixed(v_err, true);
+  perform t_rec('marking it fixed takes it off the count', public.platform_open_error_count() = 0);
+  v_flag := public.log_app_error('crash', 'Cannot read item 5', null, '/pos');
+  perform t_rec('a fixed error that comes back opens again', v_flag and public.platform_open_error_count() = 1);
+  perform t_su();
+
+  execute 'set role anon';
+  perform set_config('request.jwt.claim.sub', '', true);
+  for i in 1..30 loop perform public.log_app_error('script', 'spam ' || chr(64 + i), null, '/login'); end loop;
+  perform t_err('a visitor can''t save a sale', format('select public.save_sale_once(%L::uuid, ''{}'')', v_ref), 'permission denied');
+  execute 'reset role';
+  perform t_rec('a visitor can report errors, up to a cap', (select count(*) = 20 from app_errors where page = '/login'),
+    (select count(*)::text from app_errors where page = '/login'));
+end $$;
+
+-- ---------- 0076: offline sales always reach the owner ----------
+do $$
+declare
+  v_owner uuid := '00000000-0000-0000-0000-000000000001';
+  v_store uuid := '00000000-0000-0000-0000-000000000003';
+  v_ada   uuid := gen_random_uuid();
+  v_t     uuid := t_id('tenant'); v_lagos uuid := t_id('lagos'); v_soap uuid := t_id('soap');
+  v_dev   uuid := gen_random_uuid();
+  v_cash  uuid; v_reg uuid; v_shift uuid; v_pass text; v_r jsonb; v_args jsonb; v_before numeric; v_id uuid;
+  v_ref1 uuid := gen_random_uuid(); v_big uuid := gen_random_uuid(); v_disc uuid := gen_random_uuid(); v_ref4 uuid := gen_random_uuid();
+begin
+  perform t_su();
+  select id into v_cash from payment_types where tenant_id = v_t and name ~* 'cash' limit 1;
+  insert into staff_invites (tenant_id, email, role, branch_id) values (v_t, 'ada.till@jokesan.ng', 'sales', v_lagos);
+  insert into auth.users (id, email, raw_user_meta_data) values (v_ada, 'ada.till@jokesan.ng', '{"full_name":"Ada Till"}');
+  update profiles set role = 'cashier' where id = v_ada;
+  insert into registers (tenant_id, branch_id, name) values (v_t, v_lagos, 'Offline till') returning id into v_reg;
+  perform t_as(v_owner);
+  perform public.adjust_stock(v_lagos, 'finished_good', v_soap, 20, 50, 'Found in stock count');
+  perform t_as(v_ada);
+  v_pass := public.offline_pass(v_dev);
+  v_shift := public.open_shift(v_reg, 1000);
+  perform t_su();
+  update shifts set opened_at = now() - interval '3 hours' where id = v_shift;
+  v_before := t_stock(v_lagos, v_soap);
+
+  -- Ada sells at 2 hours ago with no network; her till is closed and the storekeeper is signed in when it arrives.
+  perform t_as(v_ada);
+  perform public.close_shift(1000);
+  perform t_su();
+  v_args := jsonb_build_object('p_customer', null, 'p_date', current_date, 'p_payment_type', v_cash, 'p_amount_paid', 200,
+    'p_items', t_items(v_soap, 2, 100)::jsonb, 'p_branch', v_lagos);
+  perform t_as(v_store);
+  v_r := public.receive_offline(v_pass, jsonb_build_object('ref', v_ref1, 'kind', 'sale', 'seq', 1, 'amount', 200,
+    'made_at', now() - interval '2 hours', 'label', '2 items', 'args', v_args));
+  perform t_rec('an offline sale is recorded while someone else is signed in', v_r->>'status' = 'posted' and v_r->>'seller' = 'Ada Till', v_r::text);
+  perform t_rec('and the borrowed identity is given back', auth.uid() = v_store);
+  perform t_rec('a sale cannot borrow it afterwards', coalesce(current_setting('pfb.offline', true), '') = '');
+  v_r := public.receive_offline(v_pass, jsonb_build_object('ref', v_ref1, 'kind', 'sale', 'seq', 1, 'amount', 200, 'args', v_args));
+  perform t_su();
+  perform t_rec('sent twice, recorded once', t_stock(v_lagos, v_soap) = v_before - 2);
+  perform t_rec('it is in the seller''s name, and in the till she had open',
+    exists (select 1 from offline_entries o join sales_orders s on s.id = o.sale_id
+             where o.ref = v_ref1 and s.created_by = v_ada and o.sold_by = v_ada and o.sent_by = v_store and s.shift_id = v_shift));
+  perform t_rec('and the owner is told that count did not include it', (select note ~ 'did not include' from offline_entries where ref = v_ref1));
+
+  -- Nobody signed in at all.
+  execute 'set role anon';
+  perform set_config('request.jwt.claim.sub', '', true);
+  v_r := public.receive_offline(v_pass, jsonb_build_object('ref', v_big, 'kind', 'sale', 'seq', 2, 'amount', 999900, 'made_at', now(),
+    'label', 'x', 'args', v_args || jsonb_build_object('p_items', t_items(v_soap, 9999, 100)::jsonb)));
+  perform t_rec('a sale with too little stock still reaches the owner', v_r->>'status' = 'review', v_r::text);
+  perform t_err('a made-up pass is refused', format('select public.receive_offline(%L, %L::jsonb)', repeat('a', 64), '{}'), 'pass has ended');
+  perform t_err('a visitor can''t ask for a pass', format('select public.offline_pass(%L::uuid)', v_dev), 'permission denied');
+  execute 'reset role';
+
+  -- A discount over her limit, then a number that never arrives.
+  perform t_as(v_ada);
+  v_r := public.receive_offline(v_pass, jsonb_build_object('ref', v_disc, 'kind', 'sale', 'seq', 3, 'amount', 20, 'made_at', now(),
+    'label', 'x', 'args', v_args || jsonb_build_object('p_amount_paid', 20, 'p_items', t_items(v_soap, 2, 10)::jsonb)));
+  perform t_rec('a discount over the limit waits for the owner', v_r->>'status' = 'review', v_r::text);
+  v_r := public.receive_offline(v_pass, jsonb_build_object('ref', v_ref4, 'kind', 'sale', 'seq', 5, 'amount', 100, 'made_at', now(),
+    'label', 'x', 'args', v_args || jsonb_build_object('p_amount_paid', 100, 'p_items', t_items(v_soap, 1, 100)::jsonb)));
+  perform t_rec('a cashier with her till closed is not refused', v_r->>'status' = 'posted', v_r::text);
+  select id into v_id from (select null::uuid as id) x;
+  perform t_err('staff can''t read the list', 'select * from public.offline_sales()', 'Only the owner');
+  perform t_err('or the table', 'select * from offline_entries', 'permission denied');
+  perform t_err('or delete from it', 'delete from offline_entries', 'permission denied');
+  perform t_err('or wave one away', format('select public.offline_dismiss(%L::uuid, %L)', gen_random_uuid(), 'nothing'), 'Only the owner');
+  perform t_err('or post as someone else', format('select public.post_offline(%L::uuid, %L::uuid)', gen_random_uuid(), v_owner), 'permission denied');
+  perform t_su();
+  select id into v_id from offline_entries where ref = v_disc;
+
+  perform t_as(v_owner);
+  perform t_rec('the owner sees two to check and one missing',
+    (public.offline_summary()->>'review')::int = 2 and (public.offline_summary()->>'missing')::int = 1, public.offline_summary()::text);
+  perform t_rec('with the products by name', (select items->0->>'name' ~ 'Soap' from public.offline_sales() where id = v_id));
+  perform t_rec('the owner can accept the discount', public.offline_record(v_id) = 'posted');
+  perform t_rec('and it stays in Ada''s name', (select sold_by = 'Ada Till' and status = 'posted' from public.offline_sales() where id = v_id));
+  select id into v_id from public.offline_sales() where status = 'review' limit 1;
+  perform t_err('a sale with no stock still can''t be forced', format('select public.offline_record(%L::uuid)', v_id), 'Only');
+  perform t_err('not recording one needs a reason', format('select public.offline_dismiss(%L::uuid, %L)', v_id, ' '), 'Say why');
+  perform public.offline_dismiss(v_id, 'Entered twice by mistake');
+  perform t_rec('a dismissed one is kept, with the reason',
+    (select status = 'dismissed' and decision_note = 'Entered twice by mistake' and decided_by is not null from public.offline_sales() where id = v_id));
+  perform public.offline_settle_gap(v_dev, 4, 'Test sale on an old phone');
+  perform t_rec('nothing is left to check', (public.offline_summary()->>'review')::int = 0 and (public.offline_summary()->>'missing')::int = 0);
+  perform t_su();
+  perform t_rec('every decision is in the audit log',
+    (select count(distinct action) = 4 from audit_logs where tenant_id = v_t and action in
+      ('offline_entry_refused', 'offline_entry_recorded', 'offline_entry_dismissed', 'offline_gap_settled')));
+  perform t_rec('the accepted sale is created by the seller',
+    (select s.created_by = v_ada from offline_entries o join sales_orders s on s.id = o.sale_id where o.ref = v_disc));
+
+  -- Someone who has left.
+  update profiles set is_active = false where id = v_ada;
+  v_r := public.receive_offline(v_pass, jsonb_build_object('ref', gen_random_uuid(), 'kind', 'sale', 'seq', 6, 'amount', 100, 'made_at', now(),
+    'label', 'x', 'args', v_args || jsonb_build_object('p_amount_paid', 100, 'p_items', t_items(v_soap, 1, 100)::jsonb)));
+  perform t_rec('a sale from someone who has left waits for the owner', v_r->>'status' = 'review', v_r::text);
+end $$;
+
 select name, pass, detail from t_results order by n;

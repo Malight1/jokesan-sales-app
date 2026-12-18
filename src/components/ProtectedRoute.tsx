@@ -2,19 +2,14 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { canAccess, homeFor } from '../lib/permissions';
-import { Loader2 } from 'lucide-react';
+import BootHold from './BootHold';
 
 export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { session, profile, isPlatformAdmin, loading } = useAuth();
+  const { session, profile, tenant, isPlatformAdmin, loading, opening } = useAuth();
   const location = useLocation();
 
-  if (loading) {
-    return (
-      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Loader2 className="spin" size={28} color="#2563eb" />
-      </div>
-    );
-  }
+  // Without knowing the business, a shop would flash up as a manufacturer.
+  if (loading || (opening && !(profile && tenant))) return <BootHold />;
 
   if (!session) return <Navigate to="/login" replace />;
 

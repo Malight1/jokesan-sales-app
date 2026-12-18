@@ -45,7 +45,7 @@ function PaymentsPanel() {
         <div className="page-title"><h1>Payments</h1><p>Who paid, how much, and for which plan</p></div>
       </div>
 
-      {loading && <Loading label="Loading payments…" />}
+      {loading && <Loading shape="table" label="Loading payments…" />}
       {error && <ErrorState message={error} onRetry={refetch} />}
 
       {!loading && !error && rows && (

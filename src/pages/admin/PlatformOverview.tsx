@@ -56,7 +56,7 @@ function Overview() {
         <div className="page-title"><h1>Platform Overview</h1><p>How ProfixBook is doing across every tenant</p></div>
       </div>
 
-      {loading && <Loading label="Loading platform overview…" />}
+      {loading && <Loading shape="dashboard" label="Loading platform overview…" />}
       {error && <ErrorState message={error} onRetry={() => { stats.refetch(); signups.refetch(); revenue.refetch(); planDist.refetch(); attention.refetch(); }} />}
 
       {!loading && !error && stats.data && (

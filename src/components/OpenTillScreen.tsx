@@ -29,7 +29,7 @@ export default function OpenTillScreen({ onOpened }: { onOpened: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mine.length]);
 
-  if (regQ.loading) return <Loading label="Loading registers…" />;
+  if (regQ.loading) return <Loading shape="form" label="Loading registers…" />;
   if (regQ.error) return <ErrorState message={regQ.error} onRetry={regQ.refetch} />;
 
   const open = async () => {

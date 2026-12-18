@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Copy, Loader2, CheckCircle2, Clock, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Copy, CheckCircle2, Clock, RefreshCw, ShieldCheck } from 'lucide-react';
 import Modal from './Modal';
 import { tillPayments, TillPayment } from '../lib/api';
 import { useToast } from '../lib/ToastContext';
 import './TransferWaitModal.scss';
+import { Busy } from './Skeleton';
 
 const fmt = (n: number) => (Number(n) < 0 ? '-' : '') + '₦' + Math.abs(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const PROVIDER_NAME: Record<string, string> = { monnify: 'Moniepoint', paystack: 'Paystack', opay: 'OPay' };
@@ -111,7 +112,7 @@ export default function TransferWaitModal({ payment: initial, onPaid, onCancel, 
           </div>
         ) : (
           <div className="tw-qr">
-            {qr ? <img src={qr} alt={`QR code to pay ${fmt(Number(payment.amount))} with ${provider}`} /> : <Loader2 className="spin" size={24} />}
+            {qr ? <img src={qr} alt={`QR code to pay ${fmt(Number(payment.amount))} with ${provider}`} /> : <Busy size={24} />}
             <p className="tw-note">Customer scans this with their phone camera or bank app and pays with {provider} (transfer, card or USSD).</p>
             {payment.pay_url && <button type="button" className="btn-ghost btn-sm" onClick={() => copy(payment.pay_url!)}><Copy size={13} /> Copy payment link</button>}
           </div>
@@ -119,7 +120,7 @@ export default function TransferWaitModal({ payment: initial, onPaid, onCancel, 
 
         {!paid && !expired && (
           <div className="tw-wait" role="status" aria-live="polite">
-            <Loader2 size={16} className="spin" aria-hidden="true" />
+            <Busy size={16} />
             <span>{offline ? 'No connection. Still waiting, will check again…' : `Waiting for ${provider} to confirm the money…`}</span>
             {left !== null && <span className="tw-left">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>}
           </div>

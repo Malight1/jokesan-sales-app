@@ -83,6 +83,15 @@ const HELP: Record<string, PageHelp> = {
     intro: 'Every payment Moniepoint, Paystack or OPay confirmed for you, from pay links and the till.',
     notes: ['These payments are confirmed by the provider, so they can’t be faked with a screenshot.'],
   },
+  '/offline-sales': {
+    title: 'Offline sales',
+    intro: 'Every sale your staff made without internet: who sold, when, and when it reached you.',
+    notes: [
+      'They send by themselves as soon as the device has internet, whoever is signed in. Staff can’t hold one back or delete it.',
+      '“To check” means it could not be recorded, for example there was not enough stock. Record it, or leave it out with a reason.',
+      'If a sale made offline never arrives, its number shows as missing.',
+    ],
+  },
   '/match-payment': {
     title: 'Match Bank Payment',
     intro: 'Paste a bank alert or drop a screenshot of a transfer, and ProfixBook finds the invoice it pays.',

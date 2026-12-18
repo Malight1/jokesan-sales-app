@@ -1,0 +1,43 @@
+@use '../styles/variables' as *;
+
+.alert.waiting-notice {
+  align-items: center;
+  justify-content: space-between;
+  > span { flex: 1; min-width: 0; line-height: 1.5; }
+  .btn-secondary { flex-shrink: 0; }
+}
+
+.waiting-intro { margin: 0 0 0.9rem; font-size: 0.875rem; color: $gray-600; line-height: 1.5; }
+
+.waiting-empty {
+  padding: 1.5rem 0;
+  text-align: center;
+  color: $gray-600;
+  svg { color: $success; }
+  p { margin: 0.5rem auto 0; max-width: 34ch; }
+}
+
+.waiting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid $gray-200;
+  border-radius: $border-radius;
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 0.9rem;
+    + li { border-top: 1px solid $gray-200; }
+  }
+}
+.waiting-main {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  strong { font-size: 0.9rem; overflow-wrap: anywhere; }
+  span { font-size: 0.8rem; color: $gray-600; }
+}
+
+@media (max-width: 640px) { .sync-words { display: none; } }

@@ -55,7 +55,8 @@ export default function Privacy() {
         <p>Under Nigeria's Data Protection Act, you can ask what personal data we hold about you, ask us to correct it, or ask us to delete your account and its data entirely. Contact us to make any of these requests.</p>
 
         <h2>8. Cookies and local storage</h2>
-        <p>ProfixBook keeps you signed in using your browser's local storage, not tracking cookies. If you use the offline point-of-sale mode, sales you ring up while offline are also held in local storage until they sync.</p>
+        <p>ProfixBook keeps you signed in using your browser's local storage, not tracking cookies. If you use the offline point-of-sale mode, sales you ring up while offline are also kept in your browser until they are sent.</p>
+        <p>If something in the app breaks, we record what went wrong, the page it happened on, the business signed in and the type of device, so we can fix it. We take out email addresses and long numbers such as phone numbers first.</p>
 
         <h2>9. Changes to this policy</h2>
         <p>We may update this policy as ProfixBook changes. We'll post the new version here with an updated date.</p>

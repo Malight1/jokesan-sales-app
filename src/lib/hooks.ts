@@ -33,13 +33,23 @@ export function useQuery<T>(fetcher: () => Promise<T>, deps: any[] = [], options
 
   const run = useCallback(() => {
     let alive = true;
+    let shownSaved = false;
     setLoading(true);
     setError(null);
+    // With no network, or one too weak to answer soon, show the saved copy
+    // now instead of a spinner. The fresh one replaces it when it arrives.
+    const showSaved = () => {
+      const saved = alive && cacheKey ? cacheGet<T>(cacheKey) : null;
+      if (!saved) return;
+      shownSaved = true;
+      setData(saved.data); setIsOffline(true); setLoading(false);
+    };
+    const timer = cacheKey ? window.setTimeout(showSaved, navigator.onLine ? 2500 : 0) : undefined;
     fetcher()
       .then(d => { if (alive) settle(d); })
-      .catch(e => { if (alive) fail(e); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
+      .catch(e => { if (alive && !(shownSaved && looksOffline(e))) fail(e); })
+      .finally(() => { window.clearTimeout(timer); if (alive) setLoading(false); });
+    return () => { alive = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 

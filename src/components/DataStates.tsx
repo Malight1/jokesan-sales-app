@@ -1,12 +1,9 @@
 import React from 'react';
-import { Loader2, AlertCircle, Inbox } from 'lucide-react';
+import { AlertCircle, Inbox } from 'lucide-react';
+import Skeleton, { Shape } from './Skeleton';
 
-export function Loading({ label = 'Loading…' }: { label?: string }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '3rem', color: '#64748b' }}>
-      <Loader2 className="spin" size={20} /> {label}
-    </div>
-  );
+export function Loading({ label, shape }: { label?: string; shape?: Shape }) {
+  return <Skeleton label={label} shape={shape} />;
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {

@@ -122,7 +122,7 @@ export default function Deliveries() {
       </PlanLock>
     </div>
   );
-  if (loading) return <Loading label="Loading deliveries…" />;
+  if (loading) return <Loading shape="table" label="Loading deliveries" />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
 
   return (

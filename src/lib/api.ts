@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { reportServerError } from './errorReport';
 import type { SalePayment } from './paidBy';
 
 // ============================================================
@@ -138,10 +139,17 @@ export interface StockMovement {
 export interface Lookup { id: string; name: string; }
 
 // ---------- helpers ----------
+// What the server said, as a plain Error. A refusal the engine wrote for the
+// cashier ("Only 4 left") is normal; anything else is a fault in the app and
+// is reported to the platform owner.
+function dbError(error: { message: string; code?: string }): Error {
+  reportServerError(error);
+  return new Error(error.message);
+}
 // Await a supabase query builder (a thenable) and return a real Promise<T>.
 async function run<T>(builder: PromiseLike<{ data: T | null; error: any }>): Promise<T> {
   const res = await builder;
-  if (res.error) throw new Error(res.error.message);
+  if (res.error) throw dbError(res.error);
   return res.data as T;
 }
 // PostgREST caps a single response at a fixed row count (1000 by default) and
@@ -159,7 +167,7 @@ async function runAll<T>(
   const out: T[] = [];
   for (let from = 0; ; ) {
     const res = await page(from, from + PAGE_SIZE - 1);
-    if (res.error) throw new Error(res.error.message);
+    if (res.error) throw dbError(res.error);
     const batch = res.data ?? [];
     out.push(...batch);
     if (batch.length === 0 || out.length >= MAX_ROWS) return out;
@@ -170,7 +178,7 @@ async function runAll<T>(
 // Await an RPC that returns a value.
 async function rpc<T>(name: string, args?: Record<string, any>): Promise<T> {
   const res = await supabase.rpc(name, args);
-  if (res.error) throw new Error(res.error.message);
+  if (res.error) throw dbError(res.error);
   return res.data as T;
 }
 // Await an RPC/void write.
@@ -184,13 +192,26 @@ async function approvalArgs(approval?: { userId: string; pin: string } | null): 
   return { p_approval: { user_id: approval.userId, pin: approval.pin } };
 }
 
+// The "send once" functions came with migration 0075; before it has run, the
+// original ones are used.
+const notInstalled = (e: { code?: string; message: string }) =>
+  e.code === 'PGRST202' || /could not find the function/i.test(e.message);
+async function saleOnce(ref: string | undefined, fn: 'create_sale' | 'create_sale_split', args: Record<string, any>): Promise<string> {
+  if (ref) {
+    const res = await supabase.rpc('save_sale_once', { p_ref: ref, p_args: args });
+    if (!res.error) return res.data as string;
+    if (!notInstalled(res.error)) throw dbError(res.error);
+  }
+  return rpc<string>(fn, args);
+}
+
 async function rpcVoid(name: string, args?: Record<string, any>): Promise<void> {
   const res = await supabase.rpc(name, args);
-  if (res.error) throw new Error(res.error.message);
+  if (res.error) throw dbError(res.error);
 }
 async function del(builder: PromiseLike<{ error: any }>): Promise<void> {
   const res = await builder;
-  if (res.error) throw new Error(res.error.message);
+  if (res.error) throw dbError(res.error);
 }
 
 // ============================================================
@@ -404,6 +425,46 @@ export interface SaleBalance {
 /** A bank or wallet account a till transfer can go into (no balances). */
 export interface TillAccount { id: string; name: string; kind: 'bank' | 'wallet'; bank_name: string | null; account_number: string | null; is_default: boolean }
 
+export interface NewSale {
+  customerId: string | null; date: string; paymentTypeId: string | null;
+  amountPaid: number;
+  // fg_batch_id sells from one exact batch (a scanned batch label).
+  // discount_reason is only meaningful when unit_price is below what
+  // resolve_price() would charge — the server works the discount amount
+  // out for itself, it isn't sent here.
+  items: { finished_good_id: string; quantity: number; unit_price: number; fg_batch_id?: string; discount_reason?: string | null }[];
+  vatRate?: number;
+  // Pinned by the offline queue so a sale replays at the branch it was
+  // rung up at. Omitted otherwise: the server uses the caller's branch.
+  branchId?: string | null;
+  // A flat ₦ amount off the whole sale (migration 0025).
+  orderDiscount?: number;
+  // Needed only when the combined discount is over the cashier's limit.
+  approval?: { userId: string; pin: string } | null;
+  // Split payment (migration 0066): two to four methods that add up to
+  // the whole total. When given, paymentTypeId/amountPaid are ignored.
+  payments?: { payment_type_id: string; amount: number }[];
+  // Which bank account a transfer went into (0074). Filed after the sale
+  // is saved; travels with the offline queue so a synced sale keeps it.
+  transferAccountId?: string | null;
+  // The till's own reference for this sale. Sending the same one twice
+  // records the sale once (migration 0075).
+  ref?: string;
+}
+
+// A sale as the server takes it. Also what an offline sale is stored and
+// sent as (receive_offline, migration 0076).
+export function saleArgs(p: NewSale): { fn: 'create_sale' | 'create_sale_split'; args: Record<string, any> } {
+  const shared = {
+    p_customer: p.customerId, p_date: p.date, p_items: p.items,
+    ...(p.branchId ? { p_branch: p.branchId } : {}),
+    ...(p.orderDiscount ? { p_order_discount: p.orderDiscount } : {}),
+  };
+  return p.payments && p.payments.length >= 2
+    ? { fn: 'create_sale_split', args: { ...shared, p_payments: p.payments } }
+    : { fn: 'create_sale', args: { ...shared, p_payment_type: p.paymentTypeId, p_amount_paid: p.amountPaid, p_vat_rate: p.vatRate ?? 0 } };
+}
+
 export const sales = {
   // The business's bank accounts, for "Transfer into" at the till (0074).
   transferAccounts: () => rpc<TillAccount[]>('till_transfer_accounts').then(r => r ?? []),
@@ -443,56 +504,67 @@ export const sales = {
     if (r.error) throw new Error(r.error.message);
     return (r.data as { doc_no: string | null } | null)?.doc_no ?? null;
   },
-  create: (params: {
-    customerId: string | null; date: string; paymentTypeId: string | null;
-    amountPaid: number;
-    // fg_batch_id sells from one exact batch (a scanned batch label).
-    // discount_reason is only meaningful when unit_price is below what
-    // resolve_price() would charge — the server works the discount amount
-    // out for itself, it isn't sent here.
-    items: { finished_good_id: string; quantity: number; unit_price: number; fg_batch_id?: string; discount_reason?: string | null }[];
-    vatRate?: number;
-    // Pinned by the offline queue so a sale replays at the branch it was
-    // rung up at. Omitted otherwise: the server uses the caller's branch.
-    branchId?: string | null;
-    // A flat ₦ amount off the whole sale (migration 0025).
-    orderDiscount?: number;
-    // Needed only when the combined discount is over the cashier's limit.
-    approval?: { userId: string; pin: string } | null;
-    // Split payment (migration 0066): two to four methods that add up to
-    // the whole total. When given, paymentTypeId/amountPaid are ignored.
-    payments?: { payment_type_id: string; amount: number }[];
-    // Which bank account a transfer went into (0074). Filed after the sale
-    // is saved; travels with the offline queue so a synced sale keeps it.
-    transferAccountId?: string | null;
-  }) => approvalArgs(params.approval).then(approval => params.payments && params.payments.length >= 2
-    ? rpc<string>('create_sale_split', {
-      p_customer: params.customerId, p_date: params.date,
-      p_payments: params.payments, p_items: params.items,
-      ...(params.branchId ? { p_branch: params.branchId } : {}),
-      ...(params.orderDiscount ? { p_order_discount: params.orderDiscount } : {}),
-      ...approval,
-    })
-    : rpc<string>('create_sale', {
-      p_customer: params.customerId, p_date: params.date,
-      p_payment_type: params.paymentTypeId, p_amount_paid: params.amountPaid, p_items: params.items,
-      p_vat_rate: params.vatRate ?? 0,
-      ...(params.branchId ? { p_branch: params.branchId } : {}),
-      ...(params.orderDiscount ? { p_order_discount: params.orderDiscount } : {}),
-      ...approval,
-    })).then(async id => {
-      // The sale is saved either way; the account only moves the money in Bank & Cash.
-      if (id && params.transferAccountId) {
-        await rpcVoid('set_sale_transfer_account', { p_sale: id, p_account: params.transferAccountId }).catch(() => {});
-      }
-      return id;
-    }),
-  addPayment: (saleId: string, amount: number, paymentTypeId: string | null, reference?: string, notes?: string) =>
-    rpcVoid('record_sale_payment', {
+  create: async (params: NewSale): Promise<string> => {
+    const approval = await approvalArgs(params.approval);
+    const { fn, args } = saleArgs(params);
+    const id = await saleOnce(params.ref, fn, { ...args, ...approval });
+    // The sale is saved either way; the account only moves the money in Bank & Cash.
+    if (id && params.transferAccountId) {
+      await rpcVoid('set_sale_transfer_account', { p_sale: id, p_account: params.transferAccountId }).catch(() => {});
+    }
+    return id;
+  },
+  addPayment: async (saleId: string, amount: number, paymentTypeId: string | null, reference?: string, notes?: string, ref?: string): Promise<void> => {
+    const args = {
       p_sale: saleId, p_amount: amount, p_payment_type: paymentTypeId,
       p_reference: reference ?? null, p_notes: notes ?? null,
-    }),
+    };
+    if (ref) {
+      const res = await supabase.rpc('save_payment_once', { p_ref: ref, ...args });
+      if (!res.error) return;
+      if (!notInstalled(res.error)) throw dbError(res.error);
+    }
+    await rpcVoid('record_sale_payment', args);
+  },
   void: (saleId: string) => rpcVoid('void_sale', { p_sale: saleId }),
+};
+
+// ============================================================
+// OFFLINE SALES (migration 0076)
+//
+// Devices hand these in by themselves; only the owner settles the ones the
+// engine refused, and nothing can be deleted.
+// ============================================================
+export interface OfflineReceipt {
+  status: 'posted' | 'review' | 'dismissed'; seller: string | null; amount: number; made_at: string;
+  doc_no: string | null; kind: 'sale' | 'payment';
+}
+export interface OfflineSale {
+  id: string; kind: 'sale' | 'payment'; status: 'posted' | 'review' | 'dismissed';
+  sold_by: string; sent_by: string | null; made_at: string; received_at: string;
+  amount: number; recorded: number | null; doc_no: string | null; sale_id: string | null; label: string | null;
+  reason: string | null; note: string | null; customer: string | null; paid_by: string | null;
+  items: { name: string; qty: number; price: number }[] | null;
+  decided_by: string | null; decided_at: string | null; decision_note: string | null;
+}
+export interface OfflineGap { device: string; seq: number; before_at: string | null; after_at: string; seller: string | null }
+export interface OfflineSummary { review?: number; missing?: number; today?: number; today_total?: number }
+
+export const offline = {
+  pass: (device: string) => rpc<string>('offline_pass', { p_device: device }),
+  // null when the database doesn't have it yet.
+  receive: async (pass: string, entry: Record<string, any>): Promise<OfflineReceipt | null> => {
+    const res = await supabase.rpc('receive_offline', { p_pass: pass, p_entry: entry });
+    if (!res.error) return res.data as OfflineReceipt;
+    if (notInstalled(res.error)) return null;
+    throw dbError(res.error);
+  },
+  list: () => rpc<OfflineSale[]>('offline_sales', { p_limit: 1000 }),
+  gaps: () => rpc<OfflineGap[]>('offline_gaps'),
+  summary: () => rpc<OfflineSummary>('offline_summary'),
+  record: (id: string) => rpc<string>('offline_record', { p_id: id }),
+  dismiss: (id: string, note: string) => rpcVoid('offline_dismiss', { p_id: id, p_note: note }),
+  settleGap: (device: string, seq: number, note: string) => rpcVoid('offline_settle_gap', { p_device: device, p_seq: seq, p_note: note }),
 };
 
 // ============================================================
@@ -1206,7 +1278,7 @@ export const team = {
   // Read by the public /join page, before the invitee has an account.
   inviteDetails: async (id: string): Promise<InviteDetails | null> => {
     const res = await supabase.rpc('invite_details', { p_invite: id });
-    if (res.error) throw new Error(res.error.message);
+    if (res.error) throw dbError(res.error);
     const rows = (res.data ?? []) as InviteDetails[];
     return rows[0] ?? null;
   },
@@ -1680,6 +1752,12 @@ export interface PlatformSnapshot {
   recent_purchases: { id: string; doc_no: string | null; purchase_date: string; total_amount: number; total_paid: number; balance: number; status: string | null; voided: boolean; created_at: string }[];
   recent_audit: { id: number; action: string; entity: string | null; entity_id: string | null; meta: Record<string, any> | null; created_at: string; actor: string | null }[];
 }
+// A crash or unexpected server error, grouped (migration 0075).
+export interface AppErrorRow {
+  id: string; kind: 'crash' | 'script' | 'server'; message: string; stack: string | null; page: string | null;
+  app_version: string | null; device: string | null; status: 'open' | 'fixed';
+  times: number; first_seen: string; last_seen: string; businesses: string[];
+}
 export interface SupportAttachment {
   id: string; file_name: string; storage_path: string; content_type: string | null;
 }
@@ -1692,6 +1770,9 @@ export const platform = {
   isAdmin: () => rpc<boolean>('is_platform_admin'),
   tenants: () => rpc<PlatformTenant[]>('platform_tenants'),
   setActive: (tenantId: string, active: boolean) => rpcVoid('platform_set_active', { p_tenant: tenantId, p_active: active }),
+  appErrors: () => rpc<AppErrorRow[]>('platform_app_errors'),
+  openErrorCount: () => rpc<number>('platform_open_error_count'),
+  setErrorFixed: (id: string, fixed: boolean) => rpcVoid('platform_set_error_fixed', { p_id: id, p_fixed: fixed }),
   overviewStats: () => rpc<PlatformOverviewStats>('platform_overview_stats'),
   signupsSeries: (months = 12) => rpc<PlatformSignupPoint[]>('platform_signups_series', { p_months: months }),
   revenueSeries: (months = 12) => rpc<PlatformRevenuePoint[]>('platform_revenue_series', { p_months: months }),

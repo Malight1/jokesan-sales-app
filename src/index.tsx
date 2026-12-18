@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 import * as serviceWorkerRegistration from './serviceWorkerRegistration';
+import ErrorBoundary from './components/ErrorBoundary';
+import { startErrorReports } from './lib/errorReport';
 
 // iPhones and iPads zoom the page in by themselves when a small text box is
 // tapped. This stops that; pinching to zoom still works on iOS.
@@ -10,12 +12,16 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'Mac
   document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1');
 }
 
+startErrorReports();
+
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
 );
 root.render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary full>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>
 );
 

@@ -805,3 +805,17 @@ h3 { font-size: $font-size-lg; font-weight: 600; color: $gray-800; letter-spacin
 }
 
 @media (max-width: 640px) { .fg-head-actions { width: 100%; > .btn-primary { flex: 1 1 100%; justify-content: center; } } }
+
+// A page that broke (ErrorBoundary)
+.page-crash {
+  max-width: 440px;
+  margin: 3rem auto;
+  padding: 0 1rem;
+  text-align: center;
+  color: $gray-600;
+  svg { color: $warning; }
+  h1 { margin: 0.75rem 0 0.5rem; font-size: 1.35rem; color: $gray-900; }
+  p { margin: 0 0 1.25rem; line-height: 1.6; }
+  .btn-primary svg { color: inherit; }
+  &.is-full { min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+}

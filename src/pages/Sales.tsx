@@ -1,13 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, X, Eye, Wallet, Ban, FileText, MessageCircle, Undo2, Gift, Link2, Send, Trash2, Share2 } from 'lucide-react';
 import {
   sales as salesApi, customers as customersApi, finishedGoods as goodsApi, lookups, branding, pricing,
   returns as returnsApi, storeCredit, payments as paymentsApi, deliveries as deliveriesApi, IntegrationStatus,
   customFieldDefs, customFields as customFieldsApi, stock, debts,
-  SalesOrder, Customer, FinishedGood, Lookup, ReturnCondition, PriceList, PriceListItem, CustomerType, CustomFieldDef, StockLevel,
+  SalesOrder, Customer, FinishedGood, Lookup, ReturnCondition, PriceList, PriceListItem, CustomerType, CustomFieldDef, StockLevel, NewSale,
 } from '../lib/api';
 import { useBranches } from '../lib/useBranches';
-import { qtyByProduct } from '../lib/branchStock';
+import { qtyByProduct, decrementAt } from '../lib/branchStock';
 import { todayIso } from '../lib/batches';
 import { useQuery, useMutation } from '../lib/hooks';
 import { useToast } from '../lib/ToastContext';
@@ -21,7 +21,9 @@ import { DocTotals, DocLink } from '../components/DocParts';
 import { dueText, daysLate } from '../lib/debts';
 import { whatsappLink, paymentRequestMessage, receiptMessage } from '../lib/whatsapp';
 import { canSharePdf, sharePdf } from '../lib/sharePdf';
-import { enqueuePayment } from '../lib/offlineQueue';
+import { useOfflineSent } from '../components/OfflineSender';
+import { enqueuePayment, enqueueSale, newRef } from '../lib/offlineQueue';
+import { looksOffline } from '../lib/offlineCache';
 import { Loading, ErrorState } from '../components/DataStates';
 import DataTable, { Column, RowAction } from '../components/DataTable';
 import { paymentsBySale, paidByLabel, NOT_PAID } from '../lib/paidBy';
@@ -71,8 +73,8 @@ export default function Sales() {
   const tiersEnabled = hasFeature(tenant, 'price_tiers');
   const { data: rows, loading, error, refetch, isOffline } = useQuery<SalesOrder[]>(() => salesApi.list(), [], { cacheKey: 'sales-list' });
   const { data: customers } = useQuery<Customer[]>(() => customersApi.list(), [], { cacheKey: 'sales-customers' });
-  const { data: goods, refetch: refetchGoods } = useQuery<FinishedGood[]>(() => goodsApi.list(), []);
-  const { data: payTypes } = useQuery<Lookup[]>(() => lookups.paymentTypes(), []);
+  const { data: goods, refetch: refetchGoods } = useQuery<FinishedGood[]>(() => goodsApi.list(), [], { cacheKey: 'pos-goods' });
+  const { data: payTypes } = useQuery<Lookup[]>(() => lookups.paymentTypes(), [], { cacheKey: 'pos-payment-types' });
   // How each sale was paid (cash, transfer, POS, or several). Re-read when
   // the list changes, so a payment just recorded shows straight away.
   const { data: salePays } = useQuery(() => salesApi.payments().catch(() => []), [rows]);
@@ -81,26 +83,32 @@ export default function Sales() {
   const moneyTypes = useMemo(() => (payTypes ?? []).filter(t => !/credit/i.test(t.name)), [payTypes]);
   // The sale comes out of THIS branch's shelves, so that's the stock to check.
   const { myBranchId } = useBranches();
-  const levelsQ = useQuery<StockLevel[]>(() => stock.levels(myBranchId), [myBranchId]);
+  const levelsQ = useQuery<StockLevel[]>(() => stock.levels(myBranchId), [myBranchId], { cacheKey: `pos-levels-${myBranchId ?? 'default'}` });
+  useOfflineSent(() => { refetch(); levelsQ.refetch(); });
   const branchStock = useMemo(
     () => qtyByProduct((levelsQ.data ?? []).filter(l => l.product_kind === 'finished_good'), myBranchId, 'sellable'),
     [levelsQ.data, myBranchId],
   );
-  const { data: priceLists } = useQuery<PriceList[]>(() => tiersEnabled ? pricing.lists() : Promise.resolve([]), [tiersEnabled]);
-  const { data: priceItems } = useQuery<PriceListItem[]>(() => tiersEnabled ? pricing.allItems() : Promise.resolve([]), [tiersEnabled]);
+  const { data: priceLists } = useQuery<PriceList[]>(() => tiersEnabled ? pricing.lists() : Promise.resolve([]), [tiersEnabled], { cacheKey: 'pos-price-lists' });
+  const { data: priceItems } = useQuery<PriceListItem[]>(() => tiersEnabled ? pricing.allItems() : Promise.resolve([]), [tiersEnabled], { cacheKey: 'pos-price-items' });
   // Whether "Pay now" links are even available — no point showing the
   // button (or failing every click) until Paystack is connected.
   const { data: integration } = useQuery<IntegrationStatus>(() => paymentsApi.integrationStatus(), []);
   const [creatingLinkFor, setCreatingLinkFor] = useState<string | null>(null);
-  const { data: custTypes } = useQuery<CustomerType[]>(() => tiersEnabled ? pricing.customerTypes() : Promise.resolve([]), [tiersEnabled]);
+  const { data: custTypes } = useQuery<CustomerType[]>(() => tiersEnabled ? pricing.customerTypes() : Promise.resolve([]), [tiersEnabled], { cacheKey: 'pos-cust-types' });
   const { data: saleFieldDefs } = useQuery<CustomFieldDef[]>(() => customFieldDefs.forEntity('sale').catch(() => []), []);
 
-  const createMut = useMutation(salesApi.create);
-  const payMut = useMutation(salesApi.addPayment);
+  // Kept as thrown: the hook's own error only arrives on the next render.
+  const saleError = useRef<any>(null);
+  const createMut = useMutation((p: NewSale) => salesApi.create(p).catch(e => { saleError.current = e; throw e; }));
+  const payError = useRef<any>(null);
+  const payMut = useMutation((...a: Parameters<typeof salesApi.addPayment>) =>
+    salesApi.addPayment(...a).catch(e => { payError.current = e; throw e; }));
   const voidMut = useMutation(salesApi.void);
 
   const [showModal, setShowModal] = useState(false);
-  const [viewId, setViewId] = useState<string | null>(null);
+  // /sales?open=<id> opens that sale (the Offline sales page links here).
+  const [viewId, setViewId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('open'));
   const [voidFor, setVoidFor] = useState<SalesOrder | null>(null);
   const [payFor, setPayFor] = useState<SalesOrder | null>(null);
   const [payAmount, setPayAmount] = useState(0);
@@ -196,7 +204,8 @@ export default function Sales() {
     if (walkInDebt) { toast.error('Pick the customer who will owe the balance, or take the full amount.'); return; }
     if (!canSubmit) { toast.error('Check the items: product, quantity, and available stock.'); return; }
     if (approval) { setApproving(true); setApprovalError(null); }
-    const res = await createMut.mutate({
+    saleError.current = null;
+    const payload: NewSale = {
       customerId: form.customerId || null,
       date: form.date,
       paymentTypeId: form.paymentTypeId || null,
@@ -208,7 +217,11 @@ export default function Sales() {
       vatRate,
       ...(orderDiscount > 0 ? { orderDiscount } : {}),
       ...(approval ? { approval } : {}),
-    });
+      ...(myBranchId ? { branchId: myBranchId } : {}),
+      ref: newRef(),
+    };
+    const res = await createMut.mutate(payload);
+    const problem = saleError.current as Error | null;
     if (approval) setApproving(false);
     if (res) {
       toast.success('Sale recorded, stock has been updated.');
@@ -217,12 +230,25 @@ export default function Sales() {
       refetch();
       refetchGoods();
       levelsQ.refetch();
-    } else if (!approval && createMut.error && NEEDS_APPROVAL.test(createMut.error)) {
+    } else if (!approval && NEEDS_APPROVAL.test(problem?.message ?? '')) {
       setNeedsApproval(true);
     } else if (approval) {
-      setApprovalError(createMut.error ?? 'Could not approve that discount.');
-    } else if (createMut.error) {
-      toast.error(createMut.error);
+      setApprovalError(problem?.message ?? 'Could not approve that discount.');
+    } else if (looksOffline(problem)) {
+      // Same as the till: keep it here, under this person, and it sends itself.
+      const n = payload.items.reduce((sum, i) => sum + i.quantity, 0);
+      try {
+        enqueueSale(payload, `${n} ${n === 1 ? 'item' : 'items'} · ${fmt(grandTotal)} · ${form.customerId ? customerName(form.customerId) : 'Walk-in'}`, grandTotal);
+      } catch {
+        toast.error('This device has no room to save the sale. Leave it open and try again when the internet is back.');
+        return;
+      }
+      levelsQ.setData(prev => prev ? decrementAt(prev, myBranchId, payload.items.map(i => ({ productId: i.finished_good_id, qty: i.quantity }))) : prev);
+      toast.info('No internet. The sale is saved on this device and will send by itself.');
+      setShowModal(false);
+      resetForm();
+    } else {
+      toast.error(problem?.message ?? 'Could not record the sale.');
     }
   };
 
@@ -238,25 +264,29 @@ export default function Sales() {
     if (payAmount <= 0) { toast.error('Enter a payment amount.'); return; }
     // No network: keep the payment on this device and replay it through
     // the server's checks (no overpaying, no voided sales) on reconnect.
+    const ref = newRef();
     const queueIt = () => {
-      enqueuePayment(
+      try { enqueuePayment(
         { saleId: payFor.id, amount: Number(payAmount), paymentTypeId: payType || null, reference: payRef.trim() || undefined },
-        `Payment ${fmt(Number(payAmount))} from ${customerName(payFor.customer_id)} (${invoiceNo(payFor)})`,
-      );
-      toast.info('You are offline. Payment saved on this device and will sync automatically.');
+        `Payment ${fmt(Number(payAmount))} from ${customerName(payFor.customer_id)} (${invoiceNo(payFor)})`, ref,
+      ); } catch {
+        toast.error('This device has no room to save the payment. Leave it open and try again when the internet is back.');
+        return;
+      }
+      toast.info('No internet. The payment is saved on this device and will send by itself.');
       setPayFor(null);
     };
     if (!navigator.onLine) { queueIt(); return; }
     if (payAmount > payFor.balance + 0.005) { toast.error(`That's more than the ${fmt(payFor.balance)} still owed.`); return; }
-    const ok = await payMut.mutate(payFor.id, Number(payAmount), payType || null, payRef.trim() || undefined);
+    const ok = await payMut.mutate(payFor.id, Number(payAmount), payType || null, payRef.trim() || undefined, undefined, ref);
     if (ok !== null) {
       toast.success('Payment recorded.');
       setPayFor(null);
       refetch();
-    } else if (!navigator.onLine) {
+    } else if (looksOffline(payError.current)) {
       queueIt();
-    } else if (payMut.error) {
-      toast.error(payMut.error);
+    } else {
+      toast.error(payError.current?.message ?? 'Could not record the payment.');
     }
   };
 
@@ -492,7 +522,7 @@ export default function Sales() {
             </div>
             <form onSubmit={e => { e.preventDefault(); submitSale(); }}>
               <div className="modal-body">
-                {createMut.error && !needsApproval && <ErrorState message={createMut.error} />}
+                {createMut.error && !needsApproval && !looksOffline(new Error(createMut.error)) && <ErrorState message={createMut.error} />}
                 <div className="grid-2">
                   <div className="form-group">
                     <label htmlFor="ns-date">Date</label>

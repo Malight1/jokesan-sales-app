@@ -59,7 +59,7 @@ function TenantsPanel() {
         <div className="page-title"><h1>Tenants</h1><p>Every business on ProfixBook</p></div>
       </div>
 
-      {loading && <Loading label="Loading tenants…" />}
+      {loading && <Loading shape="table" label="Loading tenants…" />}
       {error && <ErrorState message={error} onRetry={refetch} />}
 
       {!loading && !error && rows && (

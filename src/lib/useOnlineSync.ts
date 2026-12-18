@@ -1,36 +1,16 @@
 import { useEffect, useState } from 'react';
-import { flushQueue, subscribeQueue, QueuedItem } from './offlineQueue';
-import { useToast } from './ToastContext';
+import { subscribeQueue, QueuedItem } from './offlineQueue';
 
-// Watches browser connectivity + the offline queue. Auto-syncs queued
-// sales and payments the moment the network returns, and exposes the live
-// queue for a pending-sync indicator in the UI.
+/** The connection, and what this business still has waiting on this device. */
 export function useOnlineSync() {
-  const toast = useToast();
   const [online, setOnline] = useState(navigator.onLine);
   const [queue, setQueue] = useState<QueuedItem[]>([]);
-
   useEffect(() => subscribeQueue(setQueue), []);
-
   useEffect(() => {
-    const goOnline = async () => {
-      setOnline(true);
-      const pending = queue.filter(q => q.status === 'pending');
-      if (pending.length === 0) return;
-      const { synced, failed } = await flushQueue();
-      if (synced > 0) toast.success(`${synced} offline item${synced !== 1 ? 's' : ''} synced.`);
-      if (failed > 0) toast.error(`${failed} queued item${failed !== 1 ? 's' : ''} couldn't sync — review Pending Sync.`);
-    };
-    const goOffline = () => setOnline(false);
-
-    window.addEventListener('online', goOnline);
-    window.addEventListener('offline', goOffline);
-    return () => {
-      window.removeEventListener('online', goOnline);
-      window.removeEventListener('offline', goOffline);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue]);
-
-  return { online, pendingCount: queue.filter(q => q.status === 'pending').length, failedCount: queue.filter(q => q.status === 'failed').length, queue };
+    const change = () => setOnline(navigator.onLine);
+    window.addEventListener('online', change);
+    window.addEventListener('offline', change);
+    return () => { window.removeEventListener('online', change); window.removeEventListener('offline', change); };
+  }, []);
+  return { online, waitingCount: queue.length, queue };
 }

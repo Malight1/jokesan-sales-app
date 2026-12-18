@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { KeyRound, Loader2 } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import { useAuth } from '../lib/AuthContext';
 import { supabase } from '../lib/supabase';
 import './Login.scss';
+import { Busy } from '../components/Skeleton';
 
 // Landing page for a real invite email link. Supabase's invite flow
 // creates the account without a password — this is where the invitee
@@ -34,7 +35,7 @@ export default function AcceptInvite() {
     return (
       <div className="auth-screen">
         <div className="auth-card" style={{ textAlign: 'center' }}>
-          <Loader2 className="spin" size={22} />
+          <Busy size={22} />
         </div>
       </div>
     );
@@ -78,7 +79,7 @@ export default function AcceptInvite() {
             <input type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} required minLength={8} placeholder="••••••••" />
           </div>
           <button type="submit" className="btn-primary auth-submit" disabled={saving}>
-            {saving ? <><Loader2 size={16} className="spin" /> Saving…</> : 'Set Password & Continue'}
+            {saving ? <><Busy size={16} /> Saving…</> : 'Set Password & Continue'}
           </button>
         </form>
       </div>

@@ -216,7 +216,7 @@ export default function Quotes() {
       </PlanLock>
     </div>
   );
-  if (loading) return <Loading label="Loading quotes…" />;
+  if (loading) return <Loading shape="table" label="Loading quotes" />;
   if (error) return <ErrorState message={error} onRetry={refetch} />;
 
   const viewQuote = rows?.find(q => q.id === viewId) ?? null;

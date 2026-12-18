@@ -10,7 +10,7 @@ export interface NavGroup { key: string; label: string; icon: LucideIcon; paths:
 
 export const RETAIL_GROUPS: NavGroup[] = [
   { key: 'home', label: 'Home', icon: Home, paths: ['/dashboard', '/assistant'] },
-  { key: 'sales', label: 'Sales', icon: ShoppingBag, paths: ['/sales', '/quotes', '/deliveries', '/money-received', '/match-payment'] },
+  { key: 'sales', label: 'Sales', icon: ShoppingBag, paths: ['/sales', '/quotes', '/deliveries', '/offline-sales', '/money-received', '/match-payment'] },
   { key: 'inventory', label: 'Inventory', icon: Package, paths: ['/finished-goods', '/stock-alerts', '/batches', '/transfers', '/stock-movement'] },
   { key: 'buying', label: 'Buying', icon: Truck, paths: ['/purchases', '/suppliers'] },
   { key: 'customers', label: 'Customers', icon: Users, paths: ['/customers'] },
@@ -24,7 +24,7 @@ export const MAKER_GROUPS: NavGroup[] = [
   { key: 'materials', label: 'Materials', icon: Layers, paths: ['/inventory', '/purchases', '/suppliers'] },
   { key: 'production', label: 'Production', icon: Factory, paths: ['/production', '/batches'] },
   { key: 'stock', label: 'Finished stock', icon: Package, paths: ['/finished-goods', '/stock-alerts', '/transfers', '/stock-movement'] },
-  { key: 'sales', label: 'Sales', icon: Receipt, paths: ['/pos', '/sales', '/quotes', '/deliveries', '/customers'] },
+  { key: 'sales', label: 'Sales', icon: Receipt, paths: ['/pos', '/sales', '/quotes', '/deliveries', '/offline-sales', '/customers'] },
   { key: 'money', label: 'Money', icon: Wallet, paths: ['/money', '/money-received', '/match-payment', '/expenses'] },
   { key: 'reports', label: 'Reports', icon: BarChart2, paths: ['/reports', '/insights', '/passport'] },
   { key: 'manage', label: 'Manage', icon: SettingsIcon, paths: ['/import', '/audit', '/settings', '/support'] },

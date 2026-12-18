@@ -2,8 +2,10 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { platform } from './api';
-import { clearAllCache } from './offlineCache';
-import { clearQueue } from './offlineQueue';
+import { clearAllCache, looksOffline } from './offlineCache';
+import { setQueueOwner } from './offlineQueue';
+import { forgetPass } from './offlinePass';
+import { forgetWho, recallWho, rememberWho, storedSession, clearStoredSession } from './offlineSignIn';
 
 // 'cashier' is till only (migration 0054): POS and their own profile, nothing else.
 export type Role = 'admin' | 'sales' | 'inventory' | 'accounts' | 'cashier';
@@ -77,6 +79,8 @@ interface AuthState {
   // synchronously instead of each firing their own RPC call.
   isPlatformAdmin: boolean;
   loading: boolean;
+  /** Signed in, but who they are and which business is still on its way. */
+  opening?: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (params: SignUpParams) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -99,31 +103,49 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
 export const AuthContextForPreview = AuthContext;
 export type { AuthState };
 
+// Keeps the object already in use when nothing in it changed, so screens
+// don't load everything again each time the sign-in is renewed.
+const same = <T,>(next: T) => (now: T): T => JSON.stringify(now) === JSON.stringify(next) ? now : next;
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
-  const loadProfile = useCallback(async (userId: string) => {
-    const { data: prof } = await supabase
+  const fetchProfile = useCallback(async (userId: string) => {
+    const { data: prof, error: profError } = await supabase
       .from('profiles')
       .select('id, tenant_id, branch_id, role, full_name, email, is_active')
       .eq('id', userId)
       .single();
 
-    setProfile(prof as Profile | null);
+    // No network: carry on as the person last loaded on this device, so a
+    // refresh doesn't take the till away. The server still checks everything
+    // when the sales are sent.
+    if (profError && looksOffline(profError)) {
+      const who = recallWho(userId);
+      if (who) { setProfile(same<Profile | null>(who.profile)); setTenant(same<Tenant | null>(who.tenant)); }
+      return;
+    }
+    setProfile(same(prof as Profile | null));
 
     if (prof?.tenant_id) {
-      const { data: ten } = await supabase
+      const { data: ten, error: tenError } = await supabase
         .from('tenants')
         // '*' rather than a column list: a listed column that a not-yet-run
         // migration adds would fail the whole query and sign everyone out.
         .select('*')
         .eq('id', prof.tenant_id)
         .single();
-      setTenant(ten as Tenant | null);
+      if (tenError && looksOffline(tenError)) {
+        const who = recallWho(userId);
+        if (who && who.tenant.id === prof.tenant_id) { setTenant(who.tenant); return; }
+      }
+      setTenant(same(ten as Tenant | null));
+      if (ten) rememberWho(prof as Profile, ten as Tenant);
     } else {
       setTenant(null);
     }
@@ -132,15 +154,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     catch { setIsPlatformAdmin(false); }
   }, []);
 
+  const loadProfile = useCallback(async (userId: string) => {
+    try { await fetchProfile(userId); } finally { setLoadedFor(userId); }
+  }, [fetchProfile]);
+
   const refresh = useCallback(async () => {
     if (session?.user) await loadProfile(session.user.id);
   }, [session, loadProfile]);
 
+  // Offline sales carry the name of whoever rang them up (see offlineQueue).
+  const userId = session?.user?.id ?? null;
   useEffect(() => {
+    setQueueOwner(userId && profile?.id === userId
+      ? { userId, tenantId: profile.tenant_id, name: profile.full_name || profile.email || 'A colleague' } : null);
+  }, [userId, profile]);
+
+  useEffect(() => {
+    // Open straight away as the person last signed in on this device; what
+    // the server says replaces it a moment later. On a weak network, or none,
+    // the till is usable instead of showing a spinner.
+    const saved = storedSession();
+    const known = saved ? recallWho(saved.user.id) : null;
+    if (saved && known) { setSession(saved); setProfile(known.profile); setTenant(known.tenant); setLoading(false); }
     supabase.auth.getSession()
       .then(async ({ data }) => {
-        setSession(data.session);
-        if (data.session?.user) await loadProfile(data.session.user.id);
+        const found = data.session ?? (navigator.onLine ? null : storedSession());
+        setSession(found);
+        if (found?.user) await loadProfile(found.user.id);
       })
       .catch((err) => {
         console.error('Failed to load session', err);
@@ -148,7 +188,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       .finally(() => setLoading(false));
 
-    const { data: sub } = supabase.auth.onAuthStateChange(async (_event, sess) => {
+    const { data: sub } = supabase.auth.onAuthStateChange(async (event, sess) => {
+      if (!sess && event !== 'SIGNED_OUT' && !navigator.onLine && storedSession()) return;
       setSession(sess);
       if (sess?.user) {
         await loadProfile(sess.user.id);
@@ -156,6 +197,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(null);
         setTenant(null);
         setIsPlatformAdmin(false);
+        setLoadedFor(null);
       }
     });
 
@@ -179,18 +221,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    // With no network the library gives up and leaves the person signed in.
+    // On a shared till they must still be signed out of this device.
+    if (error) { clearStoredSession(); setSession(null); }
     setProfile(null);
     setTenant(null);
     setIsPlatformAdmin(false);
     clearAllCache();
-    // A still-pending offline sale must never replay under a different
-    // tenant's session if someone else signs into this device next.
-    clearQueue();
+    if (userId) { forgetWho(userId); forgetPass(userId); }
+    // Waiting offline sales stay on the device and still send by themselves,
+    // under the name of whoever made them.
   };
 
   return (
-    <AuthContext.Provider value={{ session, profile, tenant, isPlatformAdmin, loading, signIn, signUp, signOut, refresh }}>
+    <AuthContext.Provider value={{ session, profile, tenant, isPlatformAdmin, loading, opening: !!session && loadedFor !== session.user.id, signIn, signUp, signOut, refresh }}>
       {children}
     </AuthContext.Provider>
   );

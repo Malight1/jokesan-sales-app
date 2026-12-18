@@ -52,7 +52,7 @@ export default function SupportThread() {
     return true;
   };
 
-  if (ticketQ.loading || messagesQ.loading) return <Loading label="Loading ticket…" />;
+  if (ticketQ.loading || messagesQ.loading) return <Loading shape="thread" label="Loading ticket…" />;
   if (ticketQ.error) return <ErrorState message={ticketQ.error} onRetry={ticketQ.refetch} />;
   if (messagesQ.error) return <ErrorState message={messagesQ.error} onRetry={messagesQ.refetch} />;
   const ticket = ticketQ.data;
